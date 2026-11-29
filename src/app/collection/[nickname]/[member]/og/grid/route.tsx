@@ -138,7 +138,9 @@ export async function GET(
   // answer (objekt.top's API has no equivalent). While it is unreachable the
   // card renders without the rank badge instead of failing.
   const gridRank = season
-    ? await getGridRank(progress.address, member, season).catch((error) => {
+    ? await getGridRank(progress.address, member, season, {
+        isCurrentSeason: season === latestSeason,
+      }).catch((error) => {
         console.warn("Grid OG: rank unavailable", error);
         return null;
       })

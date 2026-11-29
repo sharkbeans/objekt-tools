@@ -49,6 +49,7 @@ import {
   type Edition,
   getCollectionEdition,
 } from "@/lib/edition";
+import { compareSeasons } from "@/lib/filter-options";
 import { isCollectionProgressCountable } from "@/lib/progress/countable";
 import {
   progressMemberCatalogQueryKey,
@@ -67,6 +68,7 @@ import type {
 import { sectionAbsoluteUrl, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { GridSection } from "./grid-section";
+import { ObjektPurchaseRank } from "./objekt-purchase-rank";
 import { ObjektScanStatus, useScanComplete } from "./objekt-scan-status";
 import type { ProgressNavigationState } from "./progress-search";
 import { ProgressSearch } from "./progress-search";
@@ -853,6 +855,21 @@ export function MemberDexContent({
     editionByCollectionId,
   ]);
 
+  // The member's newest season is the one Cosmo is still ranking; earlier
+  // seasons' standings are final, so only it shows grids-to-rank milestones.
+  // Taken from the unfiltered collections so a season filter can't move it.
+  const latestGridSeason = useMemo(
+    () =>
+      data.collections.reduce<string | undefined>(
+        (latest, c) =>
+          latest === undefined || compareSeasons(c.season, latest) > 0
+            ? c.season
+            : latest,
+        undefined,
+      ),
+    [data.collections],
+  );
+
   // Whether the current Grid-tab filters leave any board renderable —
   // GridSection only draws a board for editions that have a First-class
   // collection, so a season/edition combo can be non-empty in gridGrouped
@@ -1234,6 +1251,7 @@ export function MemberDexContent({
                   key={season}
                   member={member}
                   season={season}
+                  isCurrentSeason={season === latestGridSeason}
                   collections={cols}
                   address={data.address}
                   nickname={data.nickname}
@@ -1263,62 +1281,71 @@ export function MemberDexContent({
       </div>
 
       <div className="space-y-0.5">
-        <h1 className="text-lg font-bold sm:text-2xl">{data.member}</h1>
-        {switchingTo ? (
-          <ObjektScanStatus
-            compact
-            label={
-              switchingTo.phase === "resolving"
-                ? `Finding ${switchingTo.nickname}…`
-                : `Opening ${switchingTo.nickname}'s collection…`
-            }
-          />
-        ) : ownershipError ? (
-          <p className="text-sm text-amber-600 dark:text-amber-400">
-            Ownership temporarily unavailable
-          </p>
-        ) : scan.visible && !scan.exiting ? (
-          // This slot has no skeleton to overlap — the count replaces the
-          // status outright, so hand over as soon as the check has drawn
-          // rather than sitting on a finished check through the exit phase.
-          <ObjektScanStatus
-            compact
-            label={
-              displayOwnershipLoaded
-                ? "Checking collection totals…"
-                : "Matching owned objekts…"
-            }
-            done={scan.done}
-            longWait
-          />
-        ) : displayTotals ? (
-          <div className="flex items-center gap-1 text-muted-foreground">
-            <span>
-              {displayTotals.owned}/{displayTotals.total} collected
-            </span>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <InfoIcon className="h-5 w-5 shrink-0 text-muted-foreground outline-none" />
-                </TooltipTrigger>
-                <TooltipContent className="max-w-72 text-xs">
-                  <p className="font-md">Counted</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                    <li>Collections with a tradable copy in circulation</li>
-                  </ul>
-                  <p className="mt-2 font-md">Not counted</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                    <li>Welcome Class Objekts (WCO)</li>
-                    <li>
-                      Objekts with no tradable copy anywhere rewards that never
-                      entered circulation
-                    </li>
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-        ) : null}
+        {/* The Cosmo buyer rank sits beside the name, as the grid boards put
+            their crafter rank beside the season name — no extra row. */}
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="text-lg font-bold sm:text-2xl">{data.member}</h1>
+          {!switchingTo && (
+            <ObjektPurchaseRank nickname={data.nickname} member={data.member} />
+          )}
+        </div>
+        <div>
+          {switchingTo ? (
+            <ObjektScanStatus
+              compact
+              label={
+                switchingTo.phase === "resolving"
+                  ? `Finding ${switchingTo.nickname}…`
+                  : `Opening ${switchingTo.nickname}'s collection…`
+              }
+            />
+          ) : ownershipError ? (
+            <p className="text-sm text-amber-600 dark:text-amber-400">
+              Ownership temporarily unavailable
+            </p>
+          ) : scan.visible && !scan.exiting ? (
+            // This slot has no skeleton to overlap — the count replaces the
+            // status outright, so hand over as soon as the check has drawn
+            // rather than sitting on a finished check through the exit phase.
+            <ObjektScanStatus
+              compact
+              label={
+                displayOwnershipLoaded
+                  ? "Checking collection totals…"
+                  : "Matching owned objekts…"
+              }
+              done={scan.done}
+              longWait
+            />
+          ) : displayTotals ? (
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <span>
+                {displayTotals.owned}/{displayTotals.total} collected
+              </span>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <InfoIcon className="h-5 w-5 shrink-0 text-muted-foreground outline-none" />
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-72 text-xs">
+                    <p className="font-md">Counted</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      <li>Collections with a tradable copy in circulation</li>
+                    </ul>
+                    <p className="mt-2 font-md">Not counted</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      <li>Welcome Class Objekts (WCO)</li>
+                      <li>
+                        Objekts with no tradable copy anywhere rewards that
+                        never entered circulation
+                      </li>
+                    </ul>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {!switchingTo && ownershipError && (

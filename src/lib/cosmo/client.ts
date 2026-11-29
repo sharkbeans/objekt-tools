@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { cosmoToken } from "@/lib/db/schema";
 import type {
   CosmoArtistDetail,
+  CosmoRankKind,
+  CosmoRankSnapshot,
+  CosmoRankTop,
   CosmoSearchResult,
   CosmoUserProfile,
   ValidArtist,
@@ -191,6 +194,35 @@ export async function fetchArtistDetail(
   } catch {
     return null;
   }
+}
+
+/**
+ * The latest daily snapshot of each of a member's ranking boards. Slots can
+ * be null (a board that isn't live for that member).
+ */
+export async function fetchRankSnapshots(
+  artistId: ValidArtist,
+  memberId: number,
+): Promise<(CosmoRankSnapshot | null)[]> {
+  return cosmoFetchWithRefresh("/bff/v3/rank/last", {
+    params: { artistId, memberId },
+  });
+}
+
+/**
+ * The top `size` entries of one board for the current season. `size` isn't
+ * capped at the app's 10 — asking for the snapshot's `maxRank` returns the
+ * whole board. There is no season parameter: only the current season.
+ */
+export async function fetchRankTop(
+  artistId: ValidArtist,
+  memberId: number,
+  kind: CosmoRankKind,
+  size: number,
+): Promise<CosmoRankTop> {
+  return cosmoFetchWithRefresh("/bff/v3/rank/top", {
+    params: { artistId, memberId, kind, size },
+  });
 }
 
 export async function fetchUserProfile(

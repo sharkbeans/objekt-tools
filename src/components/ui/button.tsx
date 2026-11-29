@@ -38,6 +38,13 @@ const buttonVariants = cva(
   },
 );
 
+// Firefox restores a button's disabled state when the page is reloaded, before
+// React hydrates, so a control that was enabled when you reloaded comes back
+// enabled even though the server rendered it disabled (a hydration mismatch).
+// autocomplete="off" opts the element out of that restoration. React's button
+// typings don't list the attribute, hence the spread.
+const NO_FORM_STATE_RESTORE = { autoComplete: "off" } as Record<string, string>;
+
 function Button({
   className,
   variant = "default",
@@ -56,6 +63,7 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      {...(asChild ? {} : NO_FORM_STATE_RESTORE)}
       {...props}
     />
   );

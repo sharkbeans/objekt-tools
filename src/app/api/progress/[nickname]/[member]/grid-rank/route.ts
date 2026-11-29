@@ -56,7 +56,14 @@ export async function GET(
     );
   }
 
-  const gridRank = await getGridRank(resolved.address, member, season);
+  // The page says which season is still being ranked (the static season list
+  // lags new seasons). A false claim only makes one past board refresh every
+  // minute, the same rate the current season already gets.
+  const isCurrentSeason = request.nextUrl.searchParams.get("current") === "1";
+
+  const gridRank = await getGridRank(resolved.address, member, season, {
+    isCurrentSeason,
+  });
 
   return NextResponse.json({ season, ...gridRank });
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type React from "react";
@@ -188,73 +189,177 @@ export function MemberAvatarCarousel({
     if (dragMovedRef.current) e.preventDefault();
   };
 
+  // Which ends still have members out of view, so each arrow only shows when
+  // it has somewhere to go. Re-checked on scroll, on resize, and when the
+  // counts load (the pills widen the row).
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  const updateArrows = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setCanScroll((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the counts and roster change the row's width, so they re-trigger the check
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    updateArrows();
+    el.addEventListener("scroll", updateArrows, { passive: true });
+    const resize = new ResizeObserver(updateArrows);
+    resize.observe(el);
+    return () => {
+      el.removeEventListener("scroll", updateArrows);
+      resize.disconnect();
+    };
+  }, [updateArrows, totalsByMember, roster]);
+
+  // Most of a screenful per click, keeping a member or two in view as an
+  // anchor for where you were.
+  const scrollByPage = (direction: -1 | 1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    el.scrollBy({
+      left: direction * el.clientWidth * 0.8,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  };
+
   if (!artist || roster.length === 0) return null;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: drag-to-scroll container, links inside remain keyboard-navigable
-    <div
-      ref={scrollerRef}
-      onMouseDown={onMouseDown}
-      onMouseLeave={() => setShifts(null, "out")}
-      className="-mx-4 flex cursor-grab gap-3 overflow-x-auto px-4 py-1 select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4 sm:py-2"
-    >
-      {roster.map((member, i) => {
-        const isActive = member === activeMember;
-        const imageUrl = memberImages[`${artist}|${member}`];
-        const totals = totalsByMember.get(member);
+    <div className="relative">
+      {/* Arrows are for mouse users; touch screens swipe the row. */}
+      <ScrollArrow
+        side="left"
+        visible={canScroll.left}
+        onClick={() => scrollByPage(-1)}
+      />
+      <ScrollArrow
+        side="right"
+        visible={canScroll.right}
+        onClick={() => scrollByPage(1)}
+      />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: drag-to-scroll container, links inside remain keyboard-navigable */}
+      <div
+        ref={scrollerRef}
+        onMouseDown={onMouseDown}
+        onMouseLeave={() => setShifts(null, "out")}
+        className="-mx-4 flex cursor-grab gap-3 overflow-x-auto px-4 py-1 select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-4 sm:py-2"
+      >
+        {roster.map((member, i) => {
+          const isActive = member === activeMember;
+          const imageUrl = memberImages[`${artist}|${member}`];
+          const totals = totalsByMember.get(member);
 
-        return (
-          <Link
-            key={member}
-            ref={isActive ? activeRef : undefined}
-            href={sectionHref(
-              `/collection/${encodeURIComponent(nickname)}/${encodeURIComponent(member)}${view ? "?view=grid" : ""}`,
-              { currentSection: "collect" },
-            )}
-            onClick={onLinkClick}
-            draggable={false}
-            className="flex shrink-0 flex-col items-center gap-1.5"
-          >
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: hover-lift is decorative; the enclosing Link carries the real interaction */}
-            <div
-              ref={(el) => {
-                avatarRefs.current[i] = el;
-              }}
-              onMouseEnter={() => setShifts(i, "in")}
-              className={cn(
-                "t-avatar relative h-14 w-14 overflow-hidden rounded-full ring-2 ring-offset-2 ring-offset-background transition-colors sm:h-16 sm:w-16",
-                isActive
-                  ? "ring-primary"
-                  : "ring-transparent opacity-70 hover:opacity-100",
+          return (
+            <Link
+              key={member}
+              ref={isActive ? activeRef : undefined}
+              href={sectionHref(
+                `/collection/${encodeURIComponent(nickname)}/${encodeURIComponent(member)}${view ? "?view=grid" : ""}`,
+                { currentSection: "collect" },
               )}
+              onClick={onLinkClick}
+              draggable={false}
+              className="flex shrink-0 flex-col items-center gap-1.5"
             >
-              {imageUrl ? (
-                // biome-ignore lint/performance/noImgElement: Member portrait sources are already small remote assets.
-                <img
-                  src={imageUrl}
-                  alt={member}
-                  loading="lazy"
-                  className="h-full w-full object-cover object-top"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-muted text-sm font-bold text-muted-foreground select-none">
-                  {member.charAt(0)}
-                </div>
-              )}
-            </div>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground",
-              )}
-            >
-              {totals ? `${totals.owned}/${totals.total}` : "-/-"}
-            </span>
-          </Link>
-        );
-      })}
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: hover-lift is decorative; the enclosing Link carries the real interaction */}
+              <div
+                ref={(el) => {
+                  avatarRefs.current[i] = el;
+                }}
+                onMouseEnter={() => setShifts(i, "in")}
+                className={cn(
+                  "t-avatar relative h-14 w-14 overflow-hidden rounded-full ring-2 ring-offset-2 ring-offset-background transition-colors sm:h-16 sm:w-16",
+                  isActive
+                    ? "ring-primary"
+                    : "ring-transparent opacity-70 hover:opacity-100",
+                )}
+              >
+                {imageUrl ? (
+                  // biome-ignore lint/performance/noImgElement: Member portrait sources are already small remote assets.
+                  <img
+                    src={imageUrl}
+                    alt={member}
+                    loading="lazy"
+                    className="h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-muted text-sm font-bold text-muted-foreground select-none">
+                    {member.charAt(0)}
+                  </div>
+                )}
+              </div>
+              <span
+                className={cn(
+                  "max-w-20 truncate text-xs leading-none",
+                  isActive
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {member}
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+                  isActive
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                {totals ? `${totals.owned}/${totals.total}` : "-/-"}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
     </div>
+  );
+}
+
+/**
+ * One end of the row as a button: the whole faded strip, full height, is the
+ * click target, and a bare chevron on the fade — no plate or border — marks
+ * it, brightening on hover. Fades out (and leaves the tab order) when that end is
+ * already in view. Hidden below `sm`, where the row is swiped instead.
+ */
+function ScrollArrow({
+  side,
+  visible,
+  onClick,
+}: {
+  side: "left" | "right";
+  visible: boolean;
+  onClick: () => void;
+}) {
+  const Icon = side === "left" ? ChevronLeftIcon : ChevronRightIcon;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      tabIndex={visible ? 0 : -1}
+      aria-hidden={!visible}
+      aria-label={side === "left" ? "Earlier members" : "More members"}
+      className={cn(
+        "group absolute inset-y-0 z-10 hidden w-20 cursor-pointer items-start outline-none transition-opacity duration-300 sm:flex",
+        side === "left"
+          ? "-left-4 justify-start bg-linear-to-r from-background from-35% to-transparent pl-2"
+          : "-right-4 justify-end bg-linear-to-l from-background from-35% to-transparent pr-2",
+        visible ? "opacity-100" : "pointer-events-none opacity-0",
+      )}
+    >
+      {/* Centred on the portraits: py-2 + half of the 64px avatar. */}
+      <span className="mt-10 flex h-16 w-8 -translate-y-1/2 items-center justify-center rounded-md text-foreground/85 transition-colors group-hover:text-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring">
+        <Icon className="h-7 w-7" strokeWidth={1.75} />
+      </span>
+    </button>
   );
 }
