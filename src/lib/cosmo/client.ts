@@ -181,6 +181,15 @@ export async function fetchUserByNickname(
   }
 }
 
+/**
+ * Proves the stored login works: one cheap authenticated call that throws on
+ * failure (after the usual refresh-and-retry on a 401/403). Used by the
+ * periodic login check, so unlike `fetchArtistDetail` it never swallows errors.
+ */
+export async function checkCosmoLogin(): Promise<void> {
+  await cosmoFetchWithRefresh("/bff/v3/artists/tripleS");
+}
+
 export async function fetchArtistDetail(
   artistId: ValidArtist,
 ): Promise<CosmoArtistDetail | null> {

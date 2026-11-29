@@ -91,6 +91,7 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
       COSMO_KEY: ${COSMO_KEY}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      COSMO_ALERT_DISCORD_USER_ID: ${COSMO_ALERT_DISCORD_USER_ID:-}
       DISCORD_INVITE_URL: ${DISCORD_INVITE_URL:-}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       INDEXER_DATABASE_URL: ${INDEXER_DATABASE_URL:-}
@@ -122,6 +123,7 @@ services:
         cat <<'EOF' | crontab -
         */15 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/prune-stale-haves
         */2 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-cosmo-token
+        */30 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/check-cosmo-login
         */2 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/sync-indexer
         */5 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-collection-stats
         EOF
