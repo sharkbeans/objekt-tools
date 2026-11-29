@@ -81,7 +81,12 @@ async function sendDiscordDMs(items: NotificationRow[]): Promise<void> {
   );
 }
 
-async function dmUser(discordId: string, content: string): Promise<void> {
+/** DM one Discord user from the site's bot. Throws if Discord refuses. */
+export async function dmUser(
+  discordId: string,
+  content: string,
+): Promise<void> {
+  if (!BOT_TOKEN) throw new Error("DISCORD_BOT_TOKEN is not set");
   // Step 1: open (or retrieve existing) DM channel
   const channelRes = await fetch(`${DISCORD_API}/users/@me/channels`, {
     method: "POST",

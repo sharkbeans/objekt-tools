@@ -1,5 +1,6 @@
 import net from "node:net";
 import { NextResponse } from "next/server";
+import { readCosmoLoginHealth } from "@/lib/cosmo/login-health";
 import { indexerPool } from "@/lib/db/indexer";
 import {
   getMirrorHealthSnapshot,
@@ -169,6 +170,11 @@ export async function GET() {
   const apiFallback =
     !probe.ok && isApiFallbackEnabled() ? await probeApiFallback() : undefined;
 
+  // Reported, never counted against `ok`: the autoheal watcher restarts
+  // unhealthy containers, and a restart can't revive a dead Cosmo login. The
+  // check that writes this DMs the admin instead.
+  const cosmoLogin = await readCosmoLoginHealth().catch(() => "error" as const);
+
   const ok = !saturated && (probe.ok || apiFallback?.ok === true);
   return NextResponse.json(
     {
@@ -193,6 +199,7 @@ export async function GET() {
         : {}),
       ...(indexerStats ? { indexerPool: indexerStats } : {}),
       ...(mirror !== undefined ? { mirror } : {}),
+      ...(cosmoLogin !== null ? { cosmoLogin } : {}),
     },
     { status: ok ? 200 : 503 },
   );

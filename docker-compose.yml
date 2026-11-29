@@ -127,6 +127,7 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
       COSMO_KEY: ${COSMO_KEY}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      COSMO_ALERT_DISCORD_USER_ID: ${COSMO_ALERT_DISCORD_USER_ID:-}
       DISCORD_INVITE_URL: ${DISCORD_INVITE_URL:-}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       INDEXER_DATABASE_URL: ${INDEXER_DATABASE_URL:-}
@@ -163,6 +164,9 @@ services:
   #                   indexer in small stale-first batches)
   #   "*/2 * * * *" → /api/cron/refresh-cosmo-token   (every 2 min, keeps the
   #                   Cosmo token chain alive so it never expires)
+  #   "*/30 * * * *" → /api/cron/check-cosmo-login    (every 30 min, proves the
+  #                   Cosmo login works; DMs COSMO_ALERT_DISCORD_USER_ID when
+  #                   it breaks or recovers)
   #   "*/2 * * * *" → /api/cron/sync-indexer          (every 2 min, syncs the
   #                   local collection mirror; no-ops until MIRROR_DATABASE_URL
   #                   is set)
@@ -213,6 +217,7 @@ services:
         */15 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/prune-stale-haves
         */10 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/check-trade-availability
         */2 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-cosmo-token
+        */30 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/check-cosmo-login
         */2 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/sync-indexer
         */5 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-collection-stats
         EOF
