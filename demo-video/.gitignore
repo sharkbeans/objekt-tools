@@ -1,0 +1,8 @@
+node_modules/
+# Logged-in Discord session: never commit.
+.profile/
+out/
+# The store build, and the music: in the handoff zip, not in git.
+extension/
+music/
+videos/

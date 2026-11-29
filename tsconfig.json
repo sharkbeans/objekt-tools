@@ -31,5 +31,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "cosmo-web", "objekt-explorer"]
+  "exclude": ["node_modules", "cosmo-web", "objekt-explorer", "demo-video"]
 }

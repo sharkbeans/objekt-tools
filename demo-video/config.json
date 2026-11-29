@@ -1,0 +1,38 @@
+{
+  "channelUrl": "https://discord.com/channels/968385909730971668/1014037515931504660",
+  "wants": "sy dd101-105",
+  "nickname": "SoupRKnowva",
+  "pagesPerCode": 8,
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "speeds": {
+    "match": 2.676,
+    "wants": 1.338,
+    "offer": 1.338,
+    "to-traders": 1.338,
+    "trader": 1.338
+  },
+  "scale": 2,
+  "clips": {
+    "discord-search": ["type", "search", "searching", "results"],
+    "match-results": ["match", "wants", "offer", "to-traders"],
+    "jump-to-message": ["trader", "message"]
+  },
+  "captions": {
+    "flagged": "Posts that want your cards get flagged",
+    "open": "Open Objekt Match right inside Discord",
+    "type": "Paste the cards you're hunting for",
+    "search": "It searches Discord for every card",
+    "searching": "It searches Discord for every card",
+    "results": "Every card counted from real posts",
+    "open-match": "Send them to objekt.my/match",
+    "match": "Checked against your Cosmo collection",
+    "wants": "Pick a card you're after",
+    "offer": "...and see which of your cards they'd take",
+    "to-traders": "One click to the right trader",
+    "trader": "One click to the right trader",
+    "message": "Straight back to their post"
+  }
+}
