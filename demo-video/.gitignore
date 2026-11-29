@@ -6,3 +6,5 @@ out/
 extension/
 music/
 videos/
+# The repo ignores notes (*.md); this one is the handoff.
+!HANDOFF.md
