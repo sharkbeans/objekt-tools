@@ -1,5 +1,6 @@
 "use client";
 
+import { Popover as PopoverPrimitive } from "radix-ui";
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -74,6 +75,7 @@ export function CosmoNicknameInput({
   // from the parent or a pick, and shouldn't query.
   const typedRef = useRef<string | null>(null);
   const focusedRef = useRef(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -160,42 +162,68 @@ export function CosmoNicknameInput({
   const showList = open && suggestions.length > 0;
 
   return (
-    <div className={cn("relative", wrapperClassName)}>
-      <Input
-        {...inputProps}
-        ref={inputRef}
-        value={value}
-        readOnly={readOnly}
-        disabled={disabled}
-        autoComplete="off"
-        spellCheck={false}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={showList}
-        aria-controls={listId}
-        aria-activedescendant={
-          showList && activeIndex >= 0
-            ? `${listId}-option-${activeIndex}`
-            : undefined
-        }
-        onChange={(e) => {
-          typedRef.current = e.target.value;
-          onValueChange(e.target.value);
-        }}
-        onKeyDown={handleKeyDown}
-        onFocus={(e) => {
-          focusedRef.current = true;
-          if (suggestions.length > 0) setOpen(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          focusedRef.current = false;
-          close();
-          onBlur?.(e);
-        }}
-      />
-      {showList && (
-        <div className="absolute top-full right-0 left-0 z-50 mt-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg duration-150 animate-in fade-in-0 slide-in-from-top-1">
+    <PopoverPrimitive.Root
+      open={showList}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      <PopoverPrimitive.Anchor
+        ref={anchorRef}
+        className={cn("relative", wrapperClassName)}
+      >
+        <Input
+          {...inputProps}
+          ref={inputRef}
+          value={value}
+          readOnly={readOnly}
+          disabled={disabled}
+          autoComplete="off"
+          spellCheck={false}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showList}
+          aria-controls={listId}
+          aria-activedescendant={
+            showList && activeIndex >= 0
+              ? `${listId}-option-${activeIndex}`
+              : undefined
+          }
+          onChange={(e) => {
+            typedRef.current = e.target.value;
+            onValueChange(e.target.value);
+          }}
+          onKeyDown={handleKeyDown}
+          onFocus={(e) => {
+            focusedRef.current = true;
+            if (suggestions.length > 0) setOpen(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            focusedRef.current = false;
+            close();
+            onBlur?.(e);
+          }}
+        />
+      </PopoverPrimitive.Anchor>
+      {/* Portaled so no clipping parent or later sibling can cover it; Radix
+          also layers it correctly when the input sits inside a dialog. */}
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          collisionPadding={8}
+          // Typing stays in the input; the list never takes focus.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (anchorRef.current?.contains(e.target as Node)) {
+              e.preventDefault();
+            }
+          }}
+          className="z-[70] w-(--radix-popover-trigger-width) min-w-64 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-hidden duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1"
+        >
           <p className="px-4 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
             Results
           </p>
@@ -254,9 +282,9 @@ export function CosmoNicknameInput({
               close
             </span>
           </div>
-        </div>
-      )}
-    </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   );
 }
 
