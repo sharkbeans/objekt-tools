@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { CosmoNicknameInput } from "@/components/cosmo/cosmo-nickname-input";
 import { ListLinkField } from "@/components/list-link-field";
 import {
   type AnyWant,
@@ -71,7 +72,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -1332,15 +1332,20 @@ export function CreatePosterPage({ editId: editIdProp }: { editId?: string }) {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <div className="relative sm:max-w-80 flex-1">
-                    <Input
+                    <CosmoNicknameInput
                       id="poster-cosmoid"
                       placeholder="Enter your Cosmo username"
                       value={cosmoId}
                       readOnly={isCosmoLinked}
-                      onChange={(e) => {
+                      onValueChange={(next) => {
                         if (isCosmoLinked) return;
-                        setCosmoId(e.target.value);
+                        setCosmoId(next);
                       }}
+                      onPick={(suggestion) => {
+                        rememberCosmoUsername(suggestion.nickname);
+                        searchInventory(suggestion.nickname);
+                      }}
+                      enterLabel="load"
                       onBlur={() => {
                         if (isCosmoLinked) return;
                         rememberCosmoUsername(cosmoId);

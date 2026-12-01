@@ -1,10 +1,16 @@
 import type { ProgressIdentityResponse } from "./types";
 
 /** Typing under this length is too ambiguous to be worth an upstream call. */
-export const MIN_SUGGEST_LENGTH = 5;
+export const MIN_SUGGEST_LENGTH = 3;
 export const MAX_SUGGESTIONS = 5;
 
-export type ProgressSuggestResponse = { results: ProgressIdentityResponse[] };
+/** A Cosmo account offered while typing a nickname. */
+export type CosmoSuggestion = ProgressIdentityResponse & {
+  /** Cosmo's numeric user id, which the link flow needs. */
+  id?: number;
+};
+
+export type ProgressSuggestResponse = { results: CosmoSuggestion[] };
 
 /**
  * Ranks Cosmo's fuzzy search hits by how close they are to what was typed:
@@ -12,10 +18,10 @@ export type ProgressSuggestResponse = { results: ProgressIdentityResponse[] };
  * distance. Ties break on the shorter nickname — "sharkbean" before
  * "sharkbeans_official" for the same prefix.
  */
-export function rankByCloseness(
-  users: ProgressIdentityResponse[],
+export function rankByCloseness<T extends { nickname: string }>(
+  users: T[],
   query: string,
-): ProgressIdentityResponse[] {
+): T[] {
   const normalized = query.toLowerCase();
   return users
     .map((user) => ({ user, rank: closeness(user.nickname, normalized) }))

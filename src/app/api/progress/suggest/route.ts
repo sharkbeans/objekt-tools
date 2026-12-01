@@ -47,12 +47,13 @@ export async function GET(request: NextRequest) {
     // costs Cosmo one search, not one per keystroke that got past the
     // client-side debounce.
     const results = await getCached(
-      `cosmo:nickname:suggest:v1:${query.toLowerCase()}`,
+      `cosmo:nickname:suggest:v2:${query.toLowerCase()}`,
       SUGGEST_TTL_MS,
       async () => {
         const { results: users } = await searchUsers(query);
         return rankByCloseness(
           users.map((user) => ({
+            id: user.id,
             nickname: user.nickname,
             address: user.address,
           })),

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { CosmoNicknameInput } from "@/components/cosmo/cosmo-nickname-input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,7 +32,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useExtensionPresence } from "@/hooks/use-extension-presence";
 import { track } from "@/lib/analytics";
@@ -2076,13 +2076,17 @@ export function MatchClient() {
                 Load my Cosmo inventory
               </label>
               <div className="flex gap-2">
-                <Input
+                <CosmoNicknameInput
                   id="cosmo-nickname"
+                  wrapperClassName="flex-1"
                   className="h-12 px-4 text-base md:text-base"
                   placeholder="Your Cosmo nickname"
-                  autoComplete="off"
                   value={nickname}
-                  onChange={(event) => setNickname(event.target.value)}
+                  onValueChange={setNickname}
+                  onPick={(suggestion) =>
+                    void loadInventory(suggestion.nickname)
+                  }
+                  enterLabel="load"
                   onKeyDown={(event) =>
                     event.key === "Enter" && void loadInventory(nickname)
                   }

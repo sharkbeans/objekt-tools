@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UnlinkCosmoDialog } from "@/components/auth/unlink-cosmo-dialog";
+import { CosmoNicknameInput } from "@/components/cosmo/cosmo-nickname-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +24,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { useSession } from "@/lib/auth-client";
 import type { CosmoPublicUser, ValidArtist } from "@/lib/cosmo/types";
 import { sectionAbsoluteUrl } from "@/lib/sections";
@@ -361,10 +361,21 @@ export default function LinkCosmoPage() {
               </div>
 
               <div className="flex gap-2">
-                <Input
+                <CosmoNicknameInput
+                  wrapperClassName="flex-1"
                   placeholder="Enter Cosmo nickname..."
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onValueChange={setQuery}
+                  onPick={(suggestion) => {
+                    if (suggestion.id === undefined) return;
+                    const user = {
+                      id: suggestion.id,
+                      nickname: suggestion.nickname,
+                      address: suggestion.address,
+                    };
+                    setSearchResults([user]);
+                    setSelectedUser(user);
+                  }}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                 />
                 <Button

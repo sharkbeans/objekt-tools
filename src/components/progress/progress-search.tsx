@@ -3,16 +3,12 @@
 import { SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { CosmoNicknameInput } from "@/components/cosmo/cosmo-nickname-input";
 import { Label } from "@/components/ui/label";
 import {
   readStoredCosmoUsername,
   storeCosmoUsername,
 } from "@/lib/cosmo-username-storage";
-import {
-  MIN_SUGGEST_LENGTH,
-  type ProgressSuggestResponse,
-} from "@/lib/progress/suggest";
 import type { ProgressIdentityResponse } from "@/lib/progress/types";
 import { sectionForHostname, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -23,9 +19,6 @@ export type ProgressNavigationState = {
 } | null;
 
 export const PROGRESS_NAVIGATION_EVENT = "progress-user-navigation";
-
-/** Long enough that a burst of typing settles into one request. */
-const SUGGEST_DEBOUNCE_MS = 400;
 
 export function ProgressSearch({
   defaultNickname,
@@ -46,16 +39,7 @@ export function ProgressSearch({
   const [value, setValue] = useState(defaultNickname ?? "");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const [suggestions, setSuggestions] = useState<ProgressIdentityResponse[]>(
-    [],
-  );
-  const [suggestOpen, setSuggestOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Holds a value that arrived for a reason that shouldn't re-query — a
-  // prefill, or picking a suggestion. Storing the value rather than a flag
-  // means a set that React bails out of can't swallow a later real query.
-  const skipSuggestRef = useRef<string | null>(null);
 
   const publishNavigation = useCallback(
     (state: ProgressNavigationState) => {
@@ -82,59 +66,8 @@ export function ProgressSearch({
     if (typeof window === "undefined") return;
     if (defaultNickname) return;
     const saved = readStoredCosmoUsername();
-    if (saved) {
-      skipSuggestRef.current = saved;
-      setValue(saved);
-    }
+    if (saved) setValue(saved);
   }, [defaultNickname]);
-
-  const closeSuggestions = useCallback(() => {
-    setSuggestOpen(false);
-    setActiveIndex(-1);
-  }, []);
-
-  useEffect(() => {
-    const trimmed = value.trim();
-    if (skipSuggestRef.current === trimmed) {
-      skipSuggestRef.current = null;
-      setSuggestions([]);
-      closeSuggestions();
-      return;
-    }
-    if (
-      trimmed.length < MIN_SUGGEST_LENGTH ||
-      (defaultNickname &&
-        trimmed.toLowerCase() === defaultNickname.toLowerCase())
-    ) {
-      setSuggestions([]);
-      closeSuggestions();
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(
-          `/api/progress/suggest?q=${encodeURIComponent(trimmed)}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) return;
-        const data: ProgressSuggestResponse = await res.json();
-        // Only ever replace the list wholesale, never blank it mid-flight —
-        // an empty frame between two result sets reads as a flicker.
-        setSuggestions(data.results ?? []);
-        setActiveIndex(-1);
-        setSuggestOpen((data.results ?? []).length > 0);
-      } catch {
-        // Aborted or offline — leave whatever is on screen alone.
-      }
-    }, SUGGEST_DEBOUNCE_MS);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [value, defaultNickname, closeSuggestions]);
 
   const openIdentity = useCallback(
     (data: ProgressIdentityResponse) => {
@@ -156,7 +89,6 @@ export function ProgressSearch({
         target.pathname === current.pathname &&
         target.search === current.search
       ) {
-        skipSuggestRef.current = data.nickname;
         setValue(data.nickname);
         return false;
       }
@@ -170,10 +102,6 @@ export function ProgressSearch({
 
   function selectSuggestion(suggestion: ProgressIdentityResponse) {
     if (checking) return;
-    skipSuggestRef.current = suggestion.nickname;
-    setValue(suggestion.nickname);
-    setSuggestions([]);
-    closeSuggestions();
     setError(null);
     setChecking(true);
     publishNavigation({ nickname: suggestion.nickname, phase: "resolving" });
@@ -185,27 +113,10 @@ export function ProgressSearch({
     }
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (!suggestOpen || suggestions.length === 0) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIndex((i) => (i + 1) % suggestions.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
-    } else if (e.key === "Escape") {
-      closeSuggestions();
-    } else if (e.key === "Enter" && activeIndex >= 0) {
-      e.preventDefault();
-      selectSuggestion(suggestions[activeIndex]);
-    }
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = value.trim();
     if (!trimmed || checking) return;
-    closeSuggestions();
     if (
       defaultNickname &&
       trimmed.toLowerCase() === defaultNickname.toLowerCase()
@@ -242,8 +153,6 @@ export function ProgressSearch({
     }
   }
 
-  const showSuggestions = suggestOpen && suggestions.length > 0 && !checking;
-
   return (
     <form onSubmit={handleSubmit} className="space-y-2">
       {/* Always labelled; hidden visually when the caller has its own heading. */}
@@ -255,68 +164,28 @@ export function ProgressSearch({
       </Label>
       <div className={cn("t-input-wrap", error && "is-error")}>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative flex-1">
-            <Input
-              ref={inputRef}
-              id="progress-search-nickname"
-              type="text"
-              value={value}
-              aria-invalid={!!error}
-              autoComplete="off"
-              role="combobox"
-              aria-expanded={showSuggestions}
-              aria-controls="progress-search-suggestions"
-              aria-activedescendant={
-                showSuggestions && activeIndex >= 0
-                  ? `progress-search-suggestion-${activeIndex}`
-                  : undefined
-              }
-              onChange={(e) => {
-                setValue(e.target.value);
-                if (error) setError(null);
-              }}
-              onKeyDown={handleKeyDown}
-              onFocus={() => {
-                if (suggestions.length > 0) setSuggestOpen(true);
-              }}
-              onBlur={closeSuggestions}
-              placeholder={placeholder}
-              maxLength={30}
-              className={cn(
-                "t-input h-12 w-full bg-background text-base md:text-base",
-                error && "is-error",
-              )}
-            />
-            {showSuggestions && (
-              <div
-                id="progress-search-suggestions"
-                role="listbox"
-                className="absolute top-full right-0 left-0 z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover py-1 shadow-md duration-150 animate-in fade-in-0 slide-in-from-top-1"
-              >
-                {suggestions.map((suggestion, index) => (
-                  <button
-                    key={suggestion.address}
-                    type="button"
-                    id={`progress-search-suggestion-${index}`}
-                    role="option"
-                    aria-selected={index === activeIndex}
-                    // Fire before the input's blur closes the list.
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    onClick={() => selectSuggestion(suggestion)}
-                    className={cn(
-                      "block w-full truncate px-3 py-2 text-left text-sm transition-colors",
-                      index === activeIndex
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {suggestion.nickname}
-                  </button>
-                ))}
-              </div>
+          <CosmoNicknameInput
+            inputRef={inputRef}
+            id="progress-search-nickname"
+            type="text"
+            value={value}
+            onValueChange={(next) => {
+              setValue(next);
+              if (error) setError(null);
+            }}
+            onPick={selectSuggestion}
+            suppressFor={defaultNickname}
+            enterLabel="open"
+            suggestionsDisabled={checking}
+            aria-invalid={!!error}
+            placeholder={placeholder}
+            maxLength={30}
+            wrapperClassName="flex-1"
+            className={cn(
+              "t-input h-12 w-full bg-background text-base md:text-base",
+              error && "is-error",
             )}
-          </div>
+          />
           <button
             type="submit"
             disabled={checking}
