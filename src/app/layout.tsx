@@ -3,6 +3,7 @@ import { Archivo, Manrope } from "next/font/google";
 import { headers } from "next/headers";
 import { DiscordBanner } from "@/components/auth/discord-banner";
 import { SiteDisclaimerFooter } from "@/components/footer";
+import { MigrationBanner } from "@/components/migration-banner";
 import { Navbar } from "@/components/navbar";
 import { Providers } from "@/components/providers";
 import {
@@ -66,6 +67,7 @@ export default async function RootLayout({
       <body className="antialiased flex flex-col h-dvh overflow-hidden">
         <Providers>
           <Navbar currentSection={currentSection} />
+          <MigrationBanner />
           <DiscordBanner currentSection={currentSection} />
           <main className="container mx-auto px-4 py-6 flex-1 min-h-0 overflow-y-auto overscroll-contain">
             {children}
