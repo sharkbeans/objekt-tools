@@ -191,6 +191,12 @@ function orderFor(sort: OwnedSort): SQL[] {
   // objekt id last, so rows with equal keys keep one order across pages.
   const tail = [sql`${objekts.id}`];
   switch (sort) {
+    // Token ids are decimal strings that count up with each mint, so length
+    // then text order is numeric order without a cast per row.
+    case "newest":
+      return [sql`length(${objekts.id}) desc`, sql`${objekts.id} desc`];
+    case "oldest":
+      return [sql`length(${objekts.id}) asc`, sql`${objekts.id} asc`];
     case "season_asc":
       return [
         sql`${seasonRankSql} asc`,
@@ -223,7 +229,7 @@ function orderFor(sort: OwnedSort): SQL[] {
         sql`${objekts.serial} asc`,
         ...tail,
       ];
-    default:
+    case "season_desc":
       return [
         sql`${seasonRankSql} desc`,
         sql`${collections.collectionNo} asc`,

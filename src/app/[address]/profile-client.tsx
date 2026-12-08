@@ -134,8 +134,8 @@ export function ProfileClient({
   const collectionHref = sectionHref(
     `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}`,
   );
-  const objektsHref = sectionHref(
-    `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}?view=objekts`,
+  const progressHref = sectionHref(
+    `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}?view=progress`,
   );
   const profilePath = `/@${encodeURIComponent(displayName)}`;
   const linkHref = `/link?nickname=${encodeURIComponent(
@@ -263,7 +263,7 @@ export function ProfileClient({
                 variant="outline"
                 className="w-full sm:w-auto"
               >
-                <Link href={objektsHref}>All objekts</Link>
+                <Link href={progressHref}>Grid progress</Link>
               </Button>
             </div>
           ) : (
@@ -290,7 +290,7 @@ export function ProfileClient({
                     variant="outline"
                     className="w-full sm:w-auto"
                   >
-                    <Link href={objektsHref}>All objekts</Link>
+                    <Link href={progressHref}>Grid progress</Link>
                   </Button>
                 </div>
               </div>

@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  DEFAULT_OWNED_SORT,
   OWNED_SORT_LABELS,
   OWNED_SORTS,
   type OwnedObjekt,
@@ -26,14 +27,13 @@ import {
   type OwnedObjektPageResponse,
   type OwnedObjektQuery,
   type OwnedSort,
+  objektsTabUrlSearch,
   ownedObjektSearchParams,
   parseOwnedObjektParams,
   type TransferableFilter,
 } from "@/lib/owned-objekt-params";
 import { cn } from "@/lib/utils";
 import { OwnedObjektCard, OwnedObjektDialog } from "./owned-objekt-card";
-
-export const OBJEKTS_VIEW = "objekts";
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -53,7 +53,7 @@ class OwnedObjektsError extends Error {
   }
 }
 
-/** The shared collection filters a `?view=objekts` URL carries. */
+/** The shared collection filters an Objekts tab URL carries. */
 export function filtersFromOwnedObjektUrl(
   params: URLSearchParams,
 ): ObjektFilterState {
@@ -96,7 +96,7 @@ export function OwnedObjektsContent({
     initial.ok ? initial.value.transferable : "all",
   );
   const [sort, setSort] = useState<OwnedSort>(
-    initial.ok ? initial.value.sort : "season_desc",
+    initial.ok ? initial.value.sort : DEFAULT_OWNED_SORT,
   );
   const [page, setPage] = useState(initial.ok ? initial.value.page : 1);
   const [open, setOpen] = useState<OwnedObjekt | null>(null);
@@ -130,12 +130,15 @@ export function OwnedObjektsContent({
   );
   const queryString = ownedObjektSearchParams(query).toString();
 
-  // Keep the URL shareable: ?view=objekts plus whatever isn't a default.
+  // Keep the URL shareable: whatever isn't a default goes in the query.
+  // This runs when the tab's own query changes, never because the URL did:
+  // the tab stays mounted for a render after switching to Progress, and
+  // answering that URL change would write Objekts straight back.
   useEffect(() => {
-    const next = `view=${OBJEKTS_VIEW}${queryString ? `&${queryString}` : ""}`;
-    if (next === searchParams.toString()) return;
-    router.replace(`${pathname}?${next}`, { scroll: false });
-  }, [queryString, pathname, router, searchParams]);
+    const next = objektsTabUrlSearch(window.location.search, queryString);
+    if (next === null) return;
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+  }, [queryString, pathname, router]);
 
   const result = useQuery<OwnedObjektPageResponse, OwnedObjektsError>({
     queryKey: ["owned-objekts", nickname, queryString],
@@ -391,7 +394,9 @@ function OwnedObjektsSummary({
         <span>
           Only objekts in this account&apos;s Base wallet are listed. Some
           Abstract objekts weren&apos;t reminted, and transferable status can
-          lag for a few days after the move.
+          lag for a few days after the move. Newest means newest minted: we
+          don&apos;t have received dates, so a traded objekt sorts by when it
+          was minted.
           {summary.estimatedSerials > 0 &&
             ` A ~ before a serial means it's estimated (${n(summary.estimatedSerials)} here).`}
         </span>

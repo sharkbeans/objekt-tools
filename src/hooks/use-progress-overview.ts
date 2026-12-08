@@ -8,8 +8,13 @@ import {
 } from "@/lib/progress/overview-storage";
 import type { ProgressOverviewResponse } from "@/lib/progress/types";
 
-export function useProgressOverview(nickname: string, address: string) {
+export function useProgressOverview(
+  nickname: string,
+  address: string,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery<ProgressOverviewResponse>({
+    enabled,
     queryKey: progressOverviewQueryKey(address),
     queryFn: async () => {
       const res = await fetch(`/api/progress/${encodeURIComponent(nickname)}`);

@@ -18,6 +18,11 @@ import { storeCosmoUsername } from "@/lib/cosmo-username-storage";
 import { shareOrDownloadCanvas } from "@/lib/download-canvas";
 import { decodeGroupedValue } from "@/lib/filter-utils";
 import { realMembersByArtist, type ValidArtist } from "@/lib/filters";
+import {
+  type CollectionView,
+  collectionViewFromParams,
+  PROGRESS_VIEW,
+} from "@/lib/owned-objekt-params";
 import { renderProgressCardToCanvas } from "@/lib/progress/progress-card-render";
 import type { ProgressRollup } from "@/lib/progress/types";
 import { sectionForHostname, sectionHref } from "@/lib/sections";
@@ -26,7 +31,6 @@ import { MemberProgressCard } from "./member-progress-card";
 import { ObjektScanStatus, useScanComplete } from "./objekt-scan-status";
 import {
   filtersFromOwnedObjektUrl,
-  OBJEKTS_VIEW,
   OwnedObjektsContent,
 } from "./owned-objekts-content";
 import {
@@ -34,8 +38,6 @@ import {
   ProgressSearch,
 } from "./progress-search";
 import { VIEW_TAB_LIST_CLASS, VIEW_TAB_TRIGGER_CLASS } from "./view-tab-styles";
-
-type OverviewTab = "progress" | "objekts";
 
 interface Props {
   nickname: string;
@@ -56,7 +58,16 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     setClientReady(true);
   }, []);
 
-  const overviewQuery = useProgressOverview(nickname, address);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeTab = collectionViewFromParams(searchParams);
+
+  // The progress scan is the slow one: only run it once Progress is opened.
+  // Its session cache still paints a wallet already looked at.
+  const overviewQuery = useProgressOverview(nickname, address, {
+    enabled: activeTab === "progress",
+  });
   const data = clientReady ? overviewQuery.data : undefined;
   const error = clientReady ? overviewQuery.error : null;
   // Gate the scan status on clientReady so a warm cache resolves straight to
@@ -65,10 +76,13 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     clientReady && (overviewQuery.isLoading || !data),
   );
 
+  // The page resolved the nickname before rendering, so it can be remembered
+  // without waiting for the progress scan, which the Objekts tab never runs.
+  const storedNickname = data?.nickname ?? nickname;
+  const storedAddress = data?.address ?? address;
   useEffect(() => {
-    if (!data?.nickname) return;
-    storeCosmoUsername(data.nickname, data.address);
-  }, [data?.nickname, data?.address]);
+    storeCosmoUsername(storedNickname, storedAddress);
+  }, [storedNickname, storedAddress]);
 
   const imagesQuery = useQuery<MemberImagesResponse>({
     queryKey: ["progress-member-images"],
@@ -81,12 +95,6 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   });
   const imagesData = clientReady ? imagesQuery.data : undefined;
   const memberImages = imagesData?.images ?? {};
-
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const activeTab: OverviewTab =
-    searchParams.get("view") === OBJEKTS_VIEW ? "objekts" : "progress";
 
   // One filter state for both tabs, so switching keeps artist/season/class/
   // type. Search and member only exist on the Objekts tab (member progress
@@ -111,22 +119,23 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   );
 
   const setActiveTab = useCallback(
-    (next: OverviewTab) => {
-      // Progress keeps nothing in the URL; Objekts writes its own params
+    (next: CollectionView) => {
+      // Progress keeps nothing else in the URL; Objekts writes its own params
       // once it mounts (owned-objekts-content.tsx).
       router.replace(
-        next === "objekts" ? `${pathname}?view=${OBJEKTS_VIEW}` : pathname,
+        next === "progress" ? `${pathname}?view=${PROGRESS_VIEW}` : pathname,
         { scroll: false },
       );
     },
     [pathname, router],
   );
 
-  // Searching another collector from the Objekts tab opens their Objekts tab.
-  const buildObjektsHref = useCallback((nextNickname: string) => {
+  // Searching another collector from the Progress tab opens their Progress
+  // tab; from Objekts, the default, their page as it opens.
+  const buildProgressHref = useCallback((nextNickname: string) => {
     const host = sectionForHostname(window.location.hostname);
     return sectionHref(
-      `/collection/${encodeURIComponent(nextNickname)}?view=${OBJEKTS_VIEW}`,
+      `/collection/${encodeURIComponent(nextNickname)}?view=${PROGRESS_VIEW}`,
       host && host !== "root" ? { currentSection: host } : undefined,
     );
   }, []);
@@ -343,21 +352,21 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
           showLabel={false}
           placeholder="Search another Cosmo username"
           onNavigationChange={setSwitchingTo}
-          buildHref={activeTab === "objekts" ? buildObjektsHref : undefined}
+          buildHref={activeTab === "progress" ? buildProgressHref : undefined}
         />
       </div>
 
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as OverviewTab)}
+        onValueChange={(v) => setActiveTab(v as CollectionView)}
         className="gap-4"
       >
         <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
-          <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
-            Progress
-          </TabsTrigger>
           <TabsTrigger value="objekts" className={VIEW_TAB_TRIGGER_CLASS}>
             Objekts
+          </TabsTrigger>
+          <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
+            Progress
           </TabsTrigger>
         </TabsList>
 

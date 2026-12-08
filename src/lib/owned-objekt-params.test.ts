@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  collectionViewFromParams,
   DEFAULT_OWNED_SORT,
   defaultOwnedObjektQuery,
   formatOwnedSerial,
   hasOwnedObjektFilters,
   OWNED_DEFAULT_LIMIT,
   OWNED_MAX_LIMIT,
+  objektsTabUrlSearch,
   ownedObjektSearchParams,
   parseOwnedObjektParams,
   seasonRank,
@@ -19,11 +21,11 @@ function parse(query: string) {
 }
 
 describe("parseOwnedObjektParams", () => {
-  it("defaults to every objekt, newest season first, page 1", () => {
+  it("defaults to every objekt, newest first, page 1", () => {
     const query = parse("");
     assert.equal(query.transferable, "all");
     assert.equal(query.sort, DEFAULT_OWNED_SORT);
-    assert.equal(query.sort, "season_desc");
+    assert.equal(query.sort, "newest");
     assert.equal(query.page, 1);
     assert.equal(query.limit, OWNED_DEFAULT_LIMIT);
     assert.equal(hasOwnedObjektFilters(query), false);
@@ -53,7 +55,7 @@ describe("parseOwnedObjektParams", () => {
       "transferable=maybe&sort=newest_acquired&page=-2&limit=0",
     );
     assert.equal(query.transferable, "all");
-    assert.equal(query.sort, "season_desc");
+    assert.equal(query.sort, "newest");
     assert.equal(query.page, 1);
     assert.equal(query.limit, OWNED_DEFAULT_LIMIT);
   });
@@ -153,5 +155,36 @@ describe("seasonRank", () => {
 
   it("ranks unknown season names lowest", () => {
     assert.equal(seasonRank("GNDSG"), 0);
+  });
+});
+
+describe("collection page tabs", () => {
+  it("opens Objekts unless the URL asks for Progress", () => {
+    assert.equal(collectionViewFromParams(new URLSearchParams("")), "objekts");
+    assert.equal(
+      collectionViewFromParams(new URLSearchParams("view=objekts&q=jw")),
+      "objekts",
+    );
+    assert.equal(
+      collectionViewFromParams(new URLSearchParams("view=progress")),
+      "progress",
+    );
+  });
+
+  it("writes the Objekts query when it differs from the URL", () => {
+    assert.equal(objektsTabUrlSearch("", "q=kotone+105"), "q=kotone+105");
+    assert.equal(objektsTabUrlSearch("?q=kotone+105", "q=kotone+105"), null);
+  });
+
+  it("never writes once the URL has switched to Progress", () => {
+    // The bug: Objekts stayed mounted for a render after the switch and
+    // wrote its query back, bouncing the user to Objekts again.
+    assert.equal(objektsTabUrlSearch("?view=progress", "q=kotone+105"), null);
+    assert.equal(objektsTabUrlSearch("?view=progress", ""), null);
+  });
+
+  it("drops the old ?view=objekts now that Objekts is the default", () => {
+    assert.equal(objektsTabUrlSearch("?view=objekts", ""), "");
+    assert.equal(objektsTabUrlSearch("?view=objekts&q=jw", "q=jw"), "q=jw");
   });
 });

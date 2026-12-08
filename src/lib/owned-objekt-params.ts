@@ -6,6 +6,8 @@ import type { InventoryFilters } from "@/lib/inventory-filter-match";
 // in owned-objekt-list.ts.
 
 export const OWNED_SORTS = [
+  "newest",
+  "oldest",
   "season_desc",
   "season_asc",
   "serial_asc",
@@ -13,11 +15,16 @@ export const OWNED_SORTS = [
   "member",
 ] as const;
 export type OwnedSort = (typeof OWNED_SORTS)[number];
-export const DEFAULT_OWNED_SORT: OwnedSort = "season_desc";
+export const DEFAULT_OWNED_SORT: OwnedSort = "newest";
 
-// The indexer stores no acquired or minted date, so there is no "newest
-// acquired" sort: season order is the closest thing to "newest".
+// "Newest" is mint order (token ids count up as objekts are minted, and
+// carried over unchanged from Abstract). The indexer stores no received date:
+// transfers between users aren't kept. Most objekts are minted straight to
+// the buyer, so this matches received order for those; a traded objekt sorts
+// by when it was minted.
 export const OWNED_SORT_LABELS: Record<OwnedSort, string> = {
+  newest: "Newest",
+  oldest: "Oldest",
   season_desc: "Newest season",
   season_asc: "Oldest season",
   serial_asc: "Lowest serial",
@@ -253,4 +260,31 @@ function parsePositiveInt(value: string | null, fallback: number, max: number) {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1) return fallback;
   return Math.min(parsed, max);
+}
+
+// A collector's page has two tabs. Objekts is the default and owns the rest
+// of the query string; Progress is `?view=progress` and keeps nothing else.
+export type CollectionView = "objekts" | "progress";
+export const PROGRESS_VIEW = "progress";
+
+export function collectionViewFromParams(
+  params: URLSearchParams,
+): CollectionView {
+  return params.get("view") === PROGRESS_VIEW ? "progress" : "objekts";
+}
+
+/**
+ * The query string the Objekts tab should write for `queryString`, given the
+ * URL's current one, or null to leave the URL alone. Null once the URL says
+ * Progress: the tab switch has already happened, and writing here would
+ * switch it straight back. An old `?view=objekts` link is rewritten without
+ * the view, since Objekts is the default.
+ */
+export function objektsTabUrlSearch(
+  currentSearch: string,
+  queryString: string,
+): string | null {
+  const current = new URLSearchParams(currentSearch);
+  if (collectionViewFromParams(current) === "progress") return null;
+  return current.toString() === queryString ? null : queryString;
 }
