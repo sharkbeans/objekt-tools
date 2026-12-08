@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Loader2Icon, ShareIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,6 +11,7 @@ import {
   type ObjektFilterState,
 } from "@/components/objekt/objekt-filter-bar";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useProgressOverview } from "@/hooks/use-progress-overview";
 import { normalizeArtistId } from "@/lib/artist-utils";
 import { storeCosmoUsername } from "@/lib/cosmo-username-storage";
@@ -18,13 +20,22 @@ import { decodeGroupedValue } from "@/lib/filter-utils";
 import { realMembersByArtist, type ValidArtist } from "@/lib/filters";
 import { renderProgressCardToCanvas } from "@/lib/progress/progress-card-render";
 import type { ProgressRollup } from "@/lib/progress/types";
+import { sectionForHostname, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { MemberProgressCard } from "./member-progress-card";
 import { ObjektScanStatus, useScanComplete } from "./objekt-scan-status";
 import {
+  filtersFromOwnedObjektUrl,
+  OBJEKTS_VIEW,
+  OwnedObjektsContent,
+} from "./owned-objekts-content";
+import {
   type ProgressNavigationState,
   ProgressSearch,
 } from "./progress-search";
+import { VIEW_TAB_LIST_CLASS, VIEW_TAB_TRIGGER_CLASS } from "./view-tab-styles";
+
+type OverviewTab = "progress" | "objekts";
 
 interface Props {
   nickname: string;
@@ -71,7 +82,54 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   const imagesData = clientReady ? imagesQuery.data : undefined;
   const memberImages = imagesData?.images ?? {};
 
-  const [filters, setFilters] = useState<ObjektFilterState>(defaultFilters);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeTab: OverviewTab =
+    searchParams.get("view") === OBJEKTS_VIEW ? "objekts" : "progress";
+
+  // One filter state for both tabs, so switching keeps artist/season/class/
+  // type. Search and member only exist on the Objekts tab (member progress
+  // cards are the Progress tab's own member picker), so Progress ignores them.
+  const [filters, setFilters] = useState<ObjektFilterState>(() =>
+    activeTab === "objekts"
+      ? filtersFromOwnedObjektUrl(new URLSearchParams(searchParams.toString()))
+      : defaultFilters,
+  );
+  const progressFilters = useMemo<ObjektFilterState>(
+    () => ({ ...filters, search: "", member: [] }),
+    [filters],
+  );
+  const changeProgressFilters = useCallback(
+    (next: ObjektFilterState) =>
+      setFilters((prev) => ({
+        ...next,
+        search: prev.search,
+        member: prev.member,
+      })),
+    [],
+  );
+
+  const setActiveTab = useCallback(
+    (next: OverviewTab) => {
+      // Progress keeps nothing in the URL; Objekts writes its own params
+      // once it mounts (owned-objekts-content.tsx).
+      router.replace(
+        next === "objekts" ? `${pathname}?view=${OBJEKTS_VIEW}` : pathname,
+        { scroll: false },
+      );
+    },
+    [pathname, router],
+  );
+
+  // Searching another collector from the Objekts tab opens their Objekts tab.
+  const buildObjektsHref = useCallback((nextNickname: string) => {
+    const host = sectionForHostname(window.location.hostname);
+    return sectionHref(
+      `/collection/${encodeURIComponent(nextNickname)}?view=${OBJEKTS_VIEW}`,
+      host && host !== "root" ? { currentSection: host } : undefined,
+    );
+  }, []);
   const [showOthers, setShowOthers] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<ProgressNavigationState>(null);
 
@@ -79,15 +137,18 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     if (!data) return [];
     return data.rollups.filter((r) => {
       if (
-        filters.artist.length &&
-        !filters.artist.some((a) => normalizeArtistId(a) === r.artist)
+        progressFilters.artist.length &&
+        !progressFilters.artist.some((a) => normalizeArtistId(a) === r.artist)
       )
         return false;
-      if (filters.member.length && !filters.member.includes(r.member))
+      if (
+        progressFilters.member.length &&
+        !progressFilters.member.includes(r.member)
+      )
         return false;
       if (
-        filters.season.length &&
-        !filters.season.some((s) => {
+        progressFilters.season.length &&
+        !progressFilters.season.some((s) => {
           const d = decodeGroupedValue(s);
           return d
             ? d.item === r.season && normalizeArtistId(d.artistId) === r.artist
@@ -96,8 +157,8 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
       )
         return false;
       if (
-        filters.class.length &&
-        !filters.class.some((c) => {
+        progressFilters.class.length &&
+        !progressFilters.class.some((c) => {
           const d = decodeGroupedValue(c);
           return d
             ? d.item === r.class && normalizeArtistId(d.artistId) === r.artist
@@ -106,19 +167,20 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
       )
         return false;
       if (
-        filters.on_offline.length &&
-        !filters.on_offline.includes(r.onOffline)
+        progressFilters.on_offline.length &&
+        !progressFilters.on_offline.includes(r.onOffline)
       )
         return false;
       return true;
     });
-  }, [data, filters]);
+  }, [data, progressFilters]);
 
   const activeArtists = useMemo(() => {
     if (!data) return [];
-    if (filters.artist.length) return filters.artist.map(normalizeArtistId);
+    if (progressFilters.artist.length)
+      return progressFilters.artist.map(normalizeArtistId);
     return [...new Set(data.rollups.map((r) => r.artist))];
-  }, [data, filters.artist]);
+  }, [data, progressFilters.artist]);
 
   // Group by artist → { real members, others }
   const artistGroups = useMemo(() => {
@@ -257,20 +319,22 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{nickname}&apos;s Collection</h1>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handleShare}
-          disabled={sharing || switchingTo !== null || (clientReady && !data)}
-          className="shrink-0 gap-2"
-        >
-          {sharing ? (
-            <Loader2Icon className="h-4 w-4 animate-spin" />
-          ) : (
-            <ShareIcon className="h-4 w-4" />
-          )}
-          Share card
-        </Button>
+        {activeTab === "progress" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleShare}
+            disabled={sharing || switchingTo !== null || (clientReady && !data)}
+            className="shrink-0 gap-2"
+          >
+            {sharing ? (
+              <Loader2Icon className="h-4 w-4 animate-spin" />
+            ) : (
+              <ShareIcon className="h-4 w-4" />
+            )}
+            Share card
+          </Button>
+        )}
       </div>
 
       <div className="max-w-xl">
@@ -279,145 +343,177 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
           showLabel={false}
           placeholder="Search another Cosmo username"
           onNavigationChange={setSwitchingTo}
+          buildHref={activeTab === "objekts" ? buildObjektsHref : undefined}
         />
       </div>
 
-      <div className="relative">
-        <div
-          className={cn(
-            "space-y-4 transition-[filter,opacity] duration-200 ease-in-out motion-reduce:transition-none",
-            switchingTo &&
-              "pointer-events-none opacity-50 blur-[var(--reveal-blur)]",
-          )}
-        >
-          <ObjektFilterBar
-            filters={filters}
-            onChange={setFilters}
-            showSearch={false}
-            showSort={false}
-            showFilterMode={false}
-            showMember={false}
-          />
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as OverviewTab)}
+        className="gap-4"
+      >
+        <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
+          <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
+            Progress
+          </TabsTrigger>
+          <TabsTrigger value="objekts" className={VIEW_TAB_TRIGGER_CLASS}>
+            Objekts
+          </TabsTrigger>
+        </TabsList>
 
-          {error ? (
-            <div className="text-center py-12 text-muted-foreground">
-              {(error as Error & { status?: number }).status === 404
-                ? "Cosmo user not found."
-                : (error as Error & { status?: number }).status === 429
-                  ? "Too many requests. Try again later."
-                  : "Failed to load collection data."}
-            </div>
-          ) : (
-            <div>
-              {/* Outlives the skeletons on purpose: the grid swaps in the
-                  moment data lands, and the check draws over it before the
-                  row collapses away. */}
-              {scan.visible && (
-                <div
-                  className={cn(
-                    "t-collapse-out",
-                    scan.exiting && "is-collapsed",
-                  )}
-                >
-                  <div>
-                    {/* The gap to the grid sits inside the clipped child so
-                        it collapses with the row instead of leaving a hole. */}
-                    <ObjektScanStatus
-                      className="pb-4"
-                      label={`Matching ${nickname}'s owned objekts…`}
-                      done={scan.done}
-                      longWait
-                    />
-                  </div>
-                </div>
-              )}
+        <div className="relative">
+          <div
+            className={cn(
+              "space-y-4 transition-[filter,opacity] duration-200 ease-in-out motion-reduce:transition-none",
+              switchingTo &&
+                "pointer-events-none opacity-50 blur-[var(--reveal-blur)]",
+            )}
+          >
+            <TabsContent value="objekts" className="pt-1">
+              <OwnedObjektsContent
+                nickname={nickname}
+                filters={filters}
+                onFiltersChange={setFilters}
+              />
+            </TabsContent>
 
-              {!data ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {Array.from({ length: 8 }, (_, i) => `sk-${i}`).map((id) => (
-                    <div
-                      key={id}
-                      className="rounded-lg border border-border bg-card p-3 space-y-2"
-                    >
-                      <div className="flex gap-3">
-                        <div className="h-13 w-13 bg-muted animate-pulse rounded-full" />
-                        <div className="flex-1 space-y-1.5">
-                          <div className="h-4 w-20 bg-muted animate-pulse rounded" />
-                          <div className="h-3 w-12 bg-muted animate-pulse rounded" />
-                        </div>
-                      </div>
-                      <div className="h-2 w-full bg-muted animate-pulse rounded-full" />
-                    </div>
-                  ))}
+            <TabsContent value="progress" className="space-y-4 pt-1">
+              <ObjektFilterBar
+                filters={progressFilters}
+                onChange={changeProgressFilters}
+                showSearch={false}
+                showSort={false}
+                showFilterMode={false}
+                showMember={false}
+              />
+
+              {error ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  {(error as Error & { status?: number }).status === 404
+                    ? "Cosmo user not found."
+                    : (error as Error & { status?: number }).status === 429
+                      ? "Too many requests. Try again later."
+                      : "Failed to load collection data."}
                 </div>
               ) : (
-                <div className="t-reveal-in space-y-4">
-                  {[...artistGroups.entries()].map(
-                    ([artist, { real, others }]) => (
-                      <div key={artist} className="space-y-3">
-                        {showArtistLabel && (
-                          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                            {artist === "artms" ? "ARTMS" : artist}
-                          </h2>
-                        )}
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                          {[...real.entries()].map(([member, rollups]) => (
-                            <MemberProgressCard
-                              key={member}
-                              nickname={data.nickname}
-                              member={member}
-                              artist={artist}
-                              rollups={rollups}
-                              imageUrl={memberImages[`${artist}|${member}`]}
-                            />
-                          ))}
-                        </div>
-                        {showOthers && others.size > 0 && (
-                          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                            {[...others.entries()].map(([member, rollups]) => (
-                              <MemberProgressCard
-                                key={member}
-                                nickname={data.nickname}
-                                member={member}
-                                artist={artist}
-                                rollups={rollups}
-                                imageUrl={memberImages[`${artist}|${member}`]}
-                              />
-                            ))}
-                          </div>
-                        )}
+                <div>
+                  {/* Outlives the skeletons on purpose: the grid swaps in the
+                  moment data lands, and the check draws over it before the
+                  row collapses away. */}
+                  {scan.visible && (
+                    <div
+                      className={cn(
+                        "t-collapse-out",
+                        scan.exiting && "is-collapsed",
+                      )}
+                    >
+                      <div>
+                        {/* The gap to the grid sits inside the clipped child so
+                        it collapses with the row instead of leaving a hole. */}
+                        <ObjektScanStatus
+                          className="pb-4"
+                          label={`Matching ${nickname}'s owned objekts…`}
+                          done={scan.done}
+                          longWait
+                        />
                       </div>
-                    ),
+                    </div>
                   )}
 
-                  {hasOthers && (
-                    <button
-                      type="button"
-                      onClick={() => setShowOthers((v) => !v)}
-                      className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {showOthers ? "Hide others" : "Show others"}
-                    </button>
+                  {!data ? (
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {Array.from({ length: 8 }, (_, i) => `sk-${i}`).map(
+                        (id) => (
+                          <div
+                            key={id}
+                            className="rounded-lg border border-border bg-card p-3 space-y-2"
+                          >
+                            <div className="flex gap-3">
+                              <div className="h-13 w-13 bg-muted animate-pulse rounded-full" />
+                              <div className="flex-1 space-y-1.5">
+                                <div className="h-4 w-20 bg-muted animate-pulse rounded" />
+                                <div className="h-3 w-12 bg-muted animate-pulse rounded" />
+                              </div>
+                            </div>
+                            <div className="h-2 w-full bg-muted animate-pulse rounded-full" />
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  ) : (
+                    <div className="t-reveal-in space-y-4">
+                      {[...artistGroups.entries()].map(
+                        ([artist, { real, others }]) => (
+                          <div key={artist} className="space-y-3">
+                            {showArtistLabel && (
+                              <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                                {artist === "artms" ? "ARTMS" : artist}
+                              </h2>
+                            )}
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                              {[...real.entries()].map(([member, rollups]) => (
+                                <MemberProgressCard
+                                  key={member}
+                                  nickname={data.nickname}
+                                  member={member}
+                                  artist={artist}
+                                  rollups={rollups}
+                                  imageUrl={memberImages[`${artist}|${member}`]}
+                                />
+                              ))}
+                            </div>
+                            {showOthers && others.size > 0 && (
+                              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                                {[...others.entries()].map(
+                                  ([member, rollups]) => (
+                                    <MemberProgressCard
+                                      key={member}
+                                      nickname={data.nickname}
+                                      member={member}
+                                      artist={artist}
+                                      rollups={rollups}
+                                      imageUrl={
+                                        memberImages[`${artist}|${member}`]
+                                      }
+                                    />
+                                  ),
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ),
+                      )}
+
+                      {hasOthers && (
+                        <button
+                          type="button"
+                          onClick={() => setShowOthers((v) => !v)}
+                          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          {showOthers ? "Hide others" : "Show others"}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
+            </TabsContent>
+          </div>
+
+          {switchingTo && (
+            <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
+              <ObjektScanStatus
+                className="text-center [--shimmer-base:rgba(255,255,255,0.78)] [--shimmer-highlight:#ffffff] [text-shadow:0_1px_2px_rgba(0,0,0,0.78),0_0_16px_rgba(0,0,0,0.42)]"
+                label={
+                  switchingTo.phase === "resolving"
+                    ? `Finding ${switchingTo.nickname}…`
+                    : `Opening ${switchingTo.nickname}'s collection…`
+                }
+              />
             </div>
           )}
         </div>
-
-        {switchingTo && (
-          <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-4">
-            <ObjektScanStatus
-              className="text-center [--shimmer-base:rgba(255,255,255,0.78)] [--shimmer-highlight:#ffffff] [text-shadow:0_1px_2px_rgba(0,0,0,0.78),0_0_16px_rgba(0,0,0,0.42)]"
-              label={
-                switchingTo.phase === "resolving"
-                  ? `Finding ${switchingTo.nickname}…`
-                  : `Opening ${switchingTo.nickname}'s collection…`
-              }
-            />
-          </div>
-        )}
-      </div>
+      </Tabs>
     </div>
   );
 }

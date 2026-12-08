@@ -51,7 +51,7 @@ const copy: HomeCopy = {
   },
   grids: {
     word: "Grids",
-    title: "Find missing Objekts",
+    title: "Check collections & grids",
     body: "Check your collection and grid progress.",
     searchPlaceholder: "Cosmo nickname",
     searchButton: "See grids",

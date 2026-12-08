@@ -73,6 +73,7 @@ import { ObjektScanStatus, useScanComplete } from "./objekt-scan-status";
 import type { ProgressNavigationState } from "./progress-search";
 import { ProgressSearch } from "./progress-search";
 import { SeasonSection } from "./season-section";
+import { VIEW_TAB_LIST_CLASS, VIEW_TAB_TRIGGER_CLASS } from "./view-tab-styles";
 
 interface SeasonColorsResponse {
   colors: Record<string, string>;
@@ -1368,20 +1369,11 @@ export function MemberDexContent({
             onValueChange={(v) => setActiveTab(v as "dex" | "grid")}
             className="gap-4"
           >
-            <TabsList
-              variant="line"
-              className="-mx-1 h-auto w-full justify-start border-b border-border px-1 pb-0"
-            >
-              <TabsTrigger
-                value="dex"
-                className="rounded-none px-3 pb-3 text-lg font-bold text-foreground/75 data-[state=active]:after:opacity-100 group-data-[orientation=horizontal]/tabs:after:bottom-0 group-data-[orientation=horizontal]/tabs:after:h-1 after:rounded-full"
-              >
+            <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
+              <TabsTrigger value="dex" className={VIEW_TAB_TRIGGER_CLASS}>
                 Collection
               </TabsTrigger>
-              <TabsTrigger
-                value="grid"
-                className="rounded-none px-3 pb-3 text-lg font-bold text-foreground/75 data-[state=active]:after:opacity-100 group-data-[orientation=horizontal]/tabs:after:bottom-0 group-data-[orientation=horizontal]/tabs:after:h-1 after:rounded-full"
-              >
+              <TabsTrigger value="grid" className={VIEW_TAB_TRIGGER_CLASS}>
                 Grid
               </TabsTrigger>
             </TabsList>

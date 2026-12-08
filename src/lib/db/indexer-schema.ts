@@ -33,6 +33,10 @@ export const objekts = pgTable("objekt", {
   serial: integer().notNull(),
   transferable: boolean().notNull(),
   collectionId: uuid("collection_id").references(() => collections.id),
+  // Added by the Base indexer: true when COSMO's real serial is unknown, so
+  // `serial` holds an estimate (new Base mints) or 0 (a few old tokens).
+  // Never show such a serial as exact.
+  serialEstimated: boolean("serial_estimated").notNull(),
 });
 
 export const transfers = pgTable("transfer", {

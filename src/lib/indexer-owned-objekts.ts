@@ -574,14 +574,20 @@ function compareInventoryRows(a: InventoryRow, b: InventoryRow) {
   return a.serial - b.serial;
 }
 
-function buildInventoryConditions(
+/**
+ * The WHERE conditions for one owner's objekts joined to their collection.
+ * `transferable` defaults to true (the trade inventory); pass null for every
+ * owned objekt, or false for only the locked ones.
+ */
+export function buildInventoryConditions(
   address: string,
   filters: InventoryPageFilters,
+  { transferable = true }: { transferable?: boolean | null } = {},
 ): SQL[] {
-  const conditions: SQL[] = [
-    eq(objekts.owner, address),
-    eq(objekts.transferable, true),
-  ];
+  const conditions: SQL[] = [eq(objekts.owner, address)];
+  if (transferable !== null) {
+    conditions.push(eq(objekts.transferable, transferable));
+  }
 
   const queryCondition = buildInventorySearchCondition(filters.query ?? "");
   if (queryCondition) conditions.push(queryCondition);

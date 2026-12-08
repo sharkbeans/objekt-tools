@@ -36,6 +36,7 @@ const INDEXER_DDL = `
     thumbnail_image text NOT NULL,
     front_image text NOT NULL,
     back_image text NOT NULL,
+    accent_color text NOT NULL DEFAULT '',
     on_offline text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   );
@@ -44,7 +45,8 @@ const INDEXER_DDL = `
     owner text NOT NULL,
     serial integer NOT NULL,
     transferable boolean NOT NULL,
-    collection_id uuid REFERENCES "collection"(id)
+    collection_id uuid REFERENCES "collection"(id),
+    serial_estimated boolean NOT NULL DEFAULT false
   );
   CREATE TABLE IF NOT EXISTS "transfer" (
     id varchar(36) PRIMARY KEY,

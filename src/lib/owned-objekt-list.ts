@@ -1,0 +1,250 @@
+import { and, count, eq, type SQL, sql } from "drizzle-orm";
+import { indexer } from "@/lib/db/indexer";
+import { collections, objekts } from "@/lib/db/indexer-schema";
+import { isIndexerBypassed, markIndexerFailed } from "@/lib/indexer-fallback";
+import { buildInventoryConditions } from "@/lib/indexer-owned-objekts";
+import type {
+  OwnedObjekt,
+  OwnedObjektQuery,
+  OwnedObjektSummary,
+  OwnedSort,
+  TransferableFilter,
+} from "@/lib/owned-objekt-params";
+import { createServerCache } from "@/lib/server-cache";
+
+// Every objekt a wallet owns, read straight from our Base indexer.
+//
+// Unlike the reads in indexer-owned-objekts.ts this has no objekt.top
+// fallback: that API is down too, and it knows nothing of estimated serials.
+// It does share their failure tracking (indexer-fallback.ts), so a recent
+// indexer failure fails this fast, and a failure here makes the other reads
+// skip the indexer for the same cooldown.
+
+export class IndexerUnavailableError extends Error {
+  constructor(label: string, options?: { cause?: unknown }) {
+    super(`Indexer read "${label}" is unavailable`, options);
+    this.name = "IndexerUnavailableError";
+  }
+}
+
+/** Runs an indexer read, turning any failure into IndexerUnavailableError. */
+export async function readIndexer<T>(
+  label: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!process.env.INDEXER_DATABASE_URL || isIndexerBypassed()) {
+    throw new IndexerUnavailableError(label);
+  }
+  try {
+    return await run();
+  } catch (error) {
+    markIndexerFailed(error);
+    throw new IndexerUnavailableError(label, { cause: error });
+  }
+}
+
+// Pages get their own cache, so paging through a big wallet can't evict the
+// progress snapshots held in the default one.
+const ownedListCache = createServerCache("owned-objekt-list", {
+  maxEntries: 400,
+  staleRetentionMs: 5 * 60_000,
+});
+const PAGE_TTL_MS = 60_000;
+const SUMMARY_TTL_MS = 2 * 60_000;
+
+export function getOwnedObjektSummary(
+  address: string,
+): Promise<OwnedObjektSummary> {
+  return ownedListCache.getCachedStaleWhileRevalidate(
+    `summary:v1:${address}`,
+    SUMMARY_TTL_MS,
+    () => loadOwnedObjektSummary(address),
+  );
+}
+
+export function getOwnedObjektPage(
+  address: string,
+  query: OwnedObjektQuery,
+): Promise<OwnedObjekt[]> {
+  return ownedListCache.getCached(
+    `page:v1:${address}:${cacheKey(query)}`,
+    PAGE_TTL_MS,
+    () => loadOwnedObjektPage(address, query),
+  );
+}
+
+export function getOwnedObjektCount(
+  address: string,
+  query: OwnedObjektQuery,
+): Promise<number> {
+  return ownedListCache.getCached(
+    `count:v1:${address}:${cacheKey({ ...query, page: 1, limit: 0 })}`,
+    PAGE_TTL_MS,
+    () => countOwnedObjekts(address, query),
+  );
+}
+
+function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {
+  return readIndexer("owned objekt summary", async () => {
+    // Only the objekt table: (owner, collection_id) covers it.
+    const [row] = await indexer
+      .select({
+        total: count(),
+        transferable: sql<number>`count(*) filter (where ${objekts.transferable})`,
+        collections: sql<number>`count(distinct ${objekts.collectionId})`,
+        estimatedSerials: sql<number>`count(*) filter (where ${objekts.serialEstimated})`,
+      })
+      .from(objekts)
+      .where(eq(objekts.owner, address));
+
+    return {
+      total: Number(row?.total ?? 0),
+      transferable: Number(row?.transferable ?? 0),
+      collections: Number(row?.collections ?? 0),
+      estimatedSerials: Number(row?.estimatedSerials ?? 0),
+    };
+  });
+}
+
+function loadOwnedObjektPage(
+  address: string,
+  query: OwnedObjektQuery,
+): Promise<OwnedObjekt[]> {
+  return readIndexer("owned objekt page", async () => {
+    const rows = await indexer
+      .select({
+        objektId: objekts.id,
+        collectionId: collections.collectionId,
+        artist: collections.artist,
+        member: collections.member,
+        season: collections.season,
+        collectionNo: collections.collectionNo,
+        class: collections.class,
+        onOffline: collections.onOffline,
+        thumbnailImage: collections.thumbnailImage,
+        frontImage: collections.frontImage,
+        backImage: collections.backImage,
+        accentColor: collections.accentColor,
+        serial: objekts.serial,
+        serialEstimated: objekts.serialEstimated,
+        transferable: objekts.transferable,
+      })
+      .from(objekts)
+      .innerJoin(collections, eq(objekts.collectionId, collections.id))
+      .where(and(...ownedConditions(address, query)))
+      .orderBy(...orderFor(query.sort))
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit);
+
+    return rows;
+  });
+}
+
+function countOwnedObjekts(
+  address: string,
+  query: OwnedObjektQuery,
+): Promise<number> {
+  return readIndexer("owned objekt count", async () => {
+    const [row] = await indexer
+      .select({ value: count() })
+      .from(objekts)
+      .innerJoin(collections, eq(objekts.collectionId, collections.id))
+      .where(and(...ownedConditions(address, query)));
+    return Number(row?.value ?? 0);
+  });
+}
+
+function ownedConditions(address: string, query: OwnedObjektQuery): SQL[] {
+  return buildInventoryConditions(address, query.filters, {
+    transferable: transferableCondition(query.transferable),
+  });
+}
+
+function transferableCondition(filter: TransferableFilter): boolean | null {
+  if (filter === "yes") return true;
+  if (filter === "no") return false;
+  return null;
+}
+
+/**
+ * seasonRank() in owned-objekt-params.ts, as SQL: tripleS/ARTMS seasons by
+ * number then initial, idntt's by year then Spring → Winter, with a Winter
+ * counted in the year before its number. Keep the two in step.
+ */
+export const seasonRankSql = sql<number>`(case
+  when ${collections.season} ~* '^(spring|summer|autumn|winter)[0-9]{2}$' then
+    (right(${collections.season}, 2)::int
+      - case when lower(${collections.season}) like 'winter%' then 1 else 0 end) * 100
+    + case lower(left(${collections.season}, 2))
+        when 'sp' then 1 when 'su' then 2 when 'au' then 3 else 4 end
+  when ${collections.season} ~ '^[A-Za-z]+[0-9]{2}$' then
+    right(${collections.season}, 2)::int * 100
+    + ascii(lower(left(${collections.season}, 1))) - 96
+  else 0
+end)`;
+
+// A serial of 0 with serial_estimated is "unknown": sort it after every
+// known serial whichever way serials are sorted.
+const unknownSerialLast = sql`(${objekts.serialEstimated} and ${objekts.serial} <= 0)`;
+
+function orderFor(sort: OwnedSort): SQL[] {
+  // objekt id last, so rows with equal keys keep one order across pages.
+  const tail = [sql`${objekts.id}`];
+  switch (sort) {
+    case "season_asc":
+      return [
+        sql`${seasonRankSql} asc`,
+        sql`${collections.collectionNo} asc`,
+        sql`${objekts.serial} asc`,
+        ...tail,
+      ];
+    case "serial_asc":
+      return [
+        sql`${unknownSerialLast} asc`,
+        sql`${objekts.serial} asc`,
+        sql`${seasonRankSql} desc`,
+        sql`${collections.collectionNo} asc`,
+        ...tail,
+      ];
+    case "serial_desc":
+      return [
+        sql`${unknownSerialLast} asc`,
+        sql`${objekts.serial} desc`,
+        sql`${seasonRankSql} desc`,
+        sql`${collections.collectionNo} asc`,
+        ...tail,
+      ];
+    case "member":
+      return [
+        sql`${collections.artist} asc`,
+        sql`${collections.member} asc`,
+        sql`${seasonRankSql} desc`,
+        sql`${collections.collectionNo} asc`,
+        sql`${objekts.serial} asc`,
+        ...tail,
+      ];
+    default:
+      return [
+        sql`${seasonRankSql} desc`,
+        sql`${collections.collectionNo} asc`,
+        sql`${objekts.serial} asc`,
+        ...tail,
+      ];
+  }
+}
+
+function cacheKey(query: OwnedObjektQuery): string {
+  const { filters } = query;
+  return JSON.stringify([
+    filters.query?.trim().toLowerCase() ?? "",
+    [...(filters.artist ?? [])].sort(),
+    [...(filters.member ?? [])].sort(),
+    [...(filters.season ?? [])].sort(),
+    [...(filters.class ?? [])].sort(),
+    [...(filters.onOffline ?? [])].sort(),
+    query.transferable,
+    query.sort,
+    query.page,
+    query.limit,
+  ]);
+}

@@ -2,8 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLinkIcon, Loader2Icon } from "lucide-react";
-import { useState } from "react";
-import { TiltCard } from "@/components/tilt-card";
+import {
+  DetailPill,
+  ObjektFlipCard,
+} from "@/components/objekt/objekt-detail-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,69 +54,6 @@ function tradableValue(
   const percent =
     (collection.globalTradableCount / collection.globalTotalCount) * 100;
   return `${percent.toFixed(2)}% (${collection.globalTradableCount.toLocaleString()})`;
-}
-
-function Pill({ label, value }: { label: string; value: string }) {
-  return (
-    <Badge variant="secondary" className="gap-1.5 rounded-md px-2 py-1">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
-    </Badge>
-  );
-}
-
-function FlipCard({ collection }: { collection: ProgressCollection }) {
-  const [flipped, setFlipped] = useState(false);
-  const [backLoaded, setBackLoaded] = useState(false);
-
-  return (
-    <TiltCard
-      className="aspect-11/17 w-full max-w-56 select-none rounded perspective-distant sm:max-w-none"
-      onClick={() => setFlipped((prev) => !prev)}
-    >
-      <div
-        className="relative size-full transition-transform duration-300 [transform-style:preserve-3d]"
-        style={{ transform: flipped ? "rotateY(180deg)" : undefined }}
-      >
-        {/* Front */}
-        <div className="absolute inset-0 overflow-hidden rounded [backface-visibility:hidden]">
-          {/* biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets. */}
-          <img
-            src={collection.frontImage}
-            alt={collection.collectionNo}
-            className="h-full w-full object-cover"
-          />
-        </div>
-
-        {/* Back */}
-        <div
-          className="absolute inset-0 overflow-hidden rounded [backface-visibility:hidden]"
-          style={{ transform: "rotateY(180deg)" }}
-        >
-          {collection.backImage && (
-            // biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets.
-            <img
-              src={collection.backImage}
-              alt={collection.collectionNo}
-              loading="lazy"
-              className="h-full w-full object-cover"
-              onLoad={() => setBackLoaded(true)}
-            />
-          )}
-          {!backLoaded && (
-            <div
-              className="h-full w-full bg-black"
-              style={
-                collection.accentColor
-                  ? { backgroundColor: collection.accentColor }
-                  : undefined
-              }
-            />
-          )}
-        </div>
-      </div>
-    </TiltCard>
-  );
 }
 
 function SerialsTable({
@@ -214,7 +153,12 @@ export function DexDetailDialog({
           <div className="flex flex-col sm:flex-row">
             {/* Card — left */}
             <div className="flex w-full shrink-0 items-center justify-center bg-background p-5 sm:w-90">
-              <FlipCard collection={c} />
+              <ObjektFlipCard
+                frontImage={c.frontImage}
+                backImage={c.backImage}
+                accentColor={c.accentColor}
+                alt={c.collectionNo}
+              />
             </div>
 
             {/* Details — right */}
@@ -231,15 +175,15 @@ export function DexDetailDialog({
 
               {/* Attributes */}
               <div className="flex flex-wrap gap-1.5">
-                {artist && <Pill label="Artist" value={artist} />}
-                {c.member && <Pill label="Member" value={c.member} />}
-                <Pill label="Season" value={c.season} />
-                <Pill label="Class" value={c.class} />
-                <Pill
+                {artist && <DetailPill label="Artist" value={artist} />}
+                {c.member && <DetailPill label="Member" value={c.member} />}
+                <DetailPill label="Season" value={c.season} />
+                <DetailPill label="Class" value={c.class} />
+                <DetailPill
                   label="Type"
                   value={c.onOffline === "online" ? "Digital" : "Physical"}
                 />
-                <Pill
+                <DetailPill
                   label="Tradable"
                   value={tradableValue(c, tradabilityLoaded)}
                 />

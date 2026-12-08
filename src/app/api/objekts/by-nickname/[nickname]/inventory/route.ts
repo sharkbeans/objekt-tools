@@ -1,6 +1,4 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth-server";
-import { getClientIp } from "@/lib/client-ip";
 import {
   CosmoUnavailableError,
   resolveNickname,
@@ -14,8 +12,8 @@ import {
   type InventoryPageFilters,
   loadTransferableInventoryPage,
 } from "@/lib/indexer-owned-objekts";
+import { applyInventoryRateLimit, sleep } from "@/lib/inventory-rate-limit";
 import { withTimeout } from "@/lib/promise-timeout";
-import { redis } from "@/lib/redis";
 import { decodeRouteParam } from "@/lib/route-params";
 import { getCached } from "@/lib/server-cache";
 
@@ -24,11 +22,6 @@ export const dynamic = "force-dynamic";
 const DEFAULT_LIMIT = 40;
 const MAX_LIMIT = 100;
 const MAX_FILTER_VALUES = 20;
-const RATE_LIMIT_WINDOW_SECONDS = 60;
-
-type InventoryRateLimitResult =
-  | { delayedMs: number; headers: HeadersInit }
-  | { response: NextResponse };
 
 export async function GET(
   request: NextRequest,
@@ -38,7 +31,7 @@ export async function GET(
   const validationError = validateInventoryRequest(nickname, request);
   if (validationError) return validationError;
 
-  const rateLimit = await applyRateLimit(request, "page");
+  const rateLimit = await applyInventoryRateLimit(request, "page");
   if ("response" in rateLimit) return rateLimit.response;
   if (rateLimit.delayedMs > 0) {
     await sleep(rateLimit.delayedMs);
@@ -110,7 +103,7 @@ export async function POST(
     return NextResponse.json({ error: "Nickname required" }, { status: 400 });
   }
 
-  const rateLimit = await applyRateLimit(request, "verify");
+  const rateLimit = await applyInventoryRateLimit(request, "verify");
   if ("response" in rateLimit) return rateLimit.response;
   if (rateLimit.delayedMs > 0) {
     await sleep(rateLimit.delayedMs);
@@ -166,68 +159,6 @@ function validateInventoryRequest(nickname: string, request: NextRequest) {
   }
 
   return null;
-}
-
-async function applyRateLimit(
-  request: NextRequest,
-  action: "page" | "verify",
-): Promise<InventoryRateLimitResult> {
-  const session = await getSession();
-  const rateLimitId = session?.user.id
-    ? `user:${session.user.id}`
-    : `ip:${getClientIp(request)}`;
-  const policy = getRateLimitPolicy(Boolean(session), action);
-  const key = `rate-limit:inventory-search:${action}:${rateLimitId}`;
-
-  try {
-    const attempts = await redis.incr(key);
-    if (attempts === 1) await redis.expire(key, RATE_LIMIT_WINDOW_SECONDS);
-
-    const remaining = Math.max(policy.hardLimit - attempts, 0);
-    const headers: HeadersInit = {
-      "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS),
-      "X-RateLimit-Limit": String(policy.hardLimit),
-      "X-RateLimit-Remaining": String(remaining),
-      "X-RateLimit-Reset": String(RATE_LIMIT_WINDOW_SECONDS),
-    };
-
-    if (attempts > policy.hardLimit) {
-      return {
-        response: NextResponse.json(
-          { error: "Too many requests. Try again later." },
-          { status: 429, headers },
-        ),
-      };
-    }
-
-    if (attempts <= policy.softLimit) {
-      return { delayedMs: 0, headers };
-    }
-
-    const delayedMs = Math.min(
-      policy.maxDelayMs,
-      (attempts - policy.softLimit) * policy.delayStepMs,
-    );
-    return { delayedMs, headers };
-  } catch {
-    return { delayedMs: 0, headers: {} };
-  }
-}
-
-function getRateLimitPolicy(isAuthed: boolean, action: "page" | "verify") {
-  if (action === "verify") {
-    return isAuthed
-      ? { softLimit: 20, hardLimit: 40, delayStepMs: 120, maxDelayMs: 1200 }
-      : { softLimit: 6, hardLimit: 12, delayStepMs: 200, maxDelayMs: 1500 };
-  }
-
-  return isAuthed
-    ? { softLimit: 45, hardLimit: 90, delayStepMs: 75, maxDelayMs: 900 }
-    : { softLimit: 10, hardLimit: 20, delayStepMs: 150, maxDelayMs: 1200 };
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function resolveInventoryOwner(nickname: string) {

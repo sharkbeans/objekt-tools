@@ -134,6 +134,9 @@ export function ProfileClient({
   const collectionHref = sectionHref(
     `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}`,
   );
+  const objektsHref = sectionHref(
+    `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}?view=objekts`,
+  );
   const profilePath = `/@${encodeURIComponent(displayName)}`;
   const linkHref = `/link?nickname=${encodeURIComponent(
     displayName,
@@ -247,12 +250,22 @@ export function ProfileClient({
           )}
 
           {profile.linked ? (
-            <Button asChild size="lg" className="w-full sm:w-auto">
-              <Link href={collectionHref}>
-                View Collection & Grid
-                <ExternalLink className="h-4 w-4" />
-              </Link>
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button asChild size="lg" className="w-full sm:w-auto">
+                <Link href={collectionHref}>
+                  View Collection & Grid
+                  <ExternalLink className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="w-full sm:w-auto"
+              >
+                <Link href={objektsHref}>All objekts</Link>
+              </Button>
+            </div>
           ) : (
             <div className="space-y-3">
               <div className="rounded-lg border bg-muted/20 p-4 sm:p-5">
@@ -264,12 +277,22 @@ export function ProfileClient({
                     You can still browse their full collection and grid.
                   </p>
                 </div>
-                <Button asChild size="lg" className="mt-4 w-full sm:w-auto">
-                  <Link href={collectionHref}>
-                    View Collection & Grid
-                    <ExternalLink className="h-4 w-4" />
-                  </Link>
-                </Button>
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                  <Button asChild size="lg" className="w-full sm:w-auto">
+                    <Link href={collectionHref}>
+                      View Collection & Grid
+                      <ExternalLink className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                  >
+                    <Link href={objektsHref}>All objekts</Link>
+                  </Button>
+                </div>
               </div>
 
               <div className="flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
