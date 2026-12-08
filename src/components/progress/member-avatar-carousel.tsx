@@ -36,7 +36,8 @@ export function MemberAvatarCarousel({
   activeMember,
 }: Props) {
   const searchParams = useSearchParams();
-  const view = searchParams.get("view") === "grid" ? "grid" : null;
+  // Grid is the default tab, so only the Collection tab needs carrying over.
+  const view = searchParams.get("view") === "collection" ? "collection" : null;
 
   const [clientReady, setClientReady] = useState(false);
   const [switchingUser, setSwitchingUser] = useState(false);
@@ -263,7 +264,7 @@ export function MemberAvatarCarousel({
               key={member}
               ref={isActive ? activeRef : undefined}
               href={sectionHref(
-                `/collection/${encodeURIComponent(nickname)}/${encodeURIComponent(member)}${view ? "?view=grid" : ""}`,
+                `/collection/${encodeURIComponent(nickname)}/${encodeURIComponent(member)}${view ? "?view=collection" : ""}`,
                 { currentSection: "collect" },
               )}
               onClick={onLinkClick}

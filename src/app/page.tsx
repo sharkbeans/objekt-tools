@@ -54,7 +54,7 @@ const copy: HomeCopy = {
     title: "Check collections & grids",
     body: "Check your collection and grid progress.",
     searchPlaceholder: "Cosmo nickname",
-    searchButton: "See grids",
+    searchButton: "Search",
     linkPrompt: "Your own account?",
     link: { label: "Link your Cosmo", href: sectionHref("/link") },
   },

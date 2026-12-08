@@ -21,7 +21,9 @@ export async function generateMetadata({
   const nickname = decodeRouteParam(rawNickname);
   const member = decodeRouteParam(rawMember);
   const sp = await searchParams;
-  const isGridView = sp.view === "grid";
+  // Grid is the default tab (member-dex-content.tsx); only an explicit
+  // ?view=collection shows the Collection tab.
+  const isGridView = sp.view !== "collection";
   // Grid tab's season filter — kept in sync with this param by
   // member-dex-content.tsx so a link shared while viewing an older season's
   // grid (e.g. ?view=grid&season=Binary02) carries that season through to
@@ -42,7 +44,7 @@ export async function generateMetadata({
   const canonical = sectionAbsoluteUrl(basePath);
 
   const shareQuery = new URLSearchParams();
-  if (isGridView) shareQuery.set("view", "grid");
+  if (!isGridView) shareQuery.set("view", "collection");
   if (season) shareQuery.set("season", season);
   const shareSuffix = shareQuery.size > 0 ? `?${shareQuery}` : "";
   const shareUrl = sectionAbsoluteUrl(`${basePath}${shareSuffix}`);

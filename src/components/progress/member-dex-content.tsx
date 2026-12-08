@@ -364,8 +364,9 @@ export function MemberDexContent({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Grid is the default tab; `?view=collection` opens Collection.
   const activeTab: ViewTab =
-    searchParams.get("view") === "grid" ? "grid" : "dex";
+    searchParams.get("view") === "collection" ? "dex" : "grid";
   const [clientReady, setClientReady] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<ProgressNavigationState>(null);
   useEffect(() => setClientReady(true), []);
@@ -634,7 +635,8 @@ export function MemberDexContent({
   const setActiveTab = useCallback(
     (nextTab: ViewTab) => {
       const params = new URLSearchParams(searchParams.toString());
-      params.set("view", nextTab === "grid" ? "grid" : "collection");
+      if (nextTab === "grid") params.delete("view");
+      else params.set("view", "collection");
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, {
         scroll: false,
@@ -1370,19 +1372,19 @@ export function MemberDexContent({
             className="gap-4"
           >
             <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
-              <TabsTrigger value="dex" className={VIEW_TAB_TRIGGER_CLASS}>
-                Collection
-              </TabsTrigger>
               <TabsTrigger value="grid" className={VIEW_TAB_TRIGGER_CLASS}>
                 Grid
               </TabsTrigger>
+              <TabsTrigger value="dex" className={VIEW_TAB_TRIGGER_CLASS}>
+                Collection
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="dex" className="pt-3 sm:pt-4">
-              {dexContent}
-            </TabsContent>
             <TabsContent value="grid" className="pt-3 sm:pt-4">
               {gridContent}
+            </TabsContent>
+            <TabsContent value="dex" className="pt-3 sm:pt-4">
+              {dexContent}
             </TabsContent>
           </Tabs>
         ) : (
