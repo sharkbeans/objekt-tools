@@ -9,6 +9,7 @@ import {
   ObjektFilterBar,
   type ObjektFilterState,
 } from "@/components/objekt/objekt-filter-bar";
+import { PerRowDropdown } from "@/components/objekt/per-row-dropdown";
 import { TradePagination } from "@/components/objekt/trade-pagination";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { usePerRow } from "@/hooks/use-per-row";
 import {
   DEFAULT_OWNED_SORT,
   OWNED_SORT_LABELS,
@@ -100,6 +102,9 @@ export function OwnedObjektsContent({
   );
   const [page, setPage] = useState(initial.ok ? initial.value.page : 1);
   const [open, setOpen] = useState<OwnedObjekt | null>(null);
+  // Shared with the other objekt grids; saved separately for mobile and
+  // desktop.
+  const { perRow, setPerRow, gridStyle } = usePerRow();
 
   // Typing in search shouldn't send a request per keystroke.
   const [search, setSearch] = useState(filters.search);
@@ -235,28 +240,35 @@ export function OwnedObjektsContent({
           ))}
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="ml-auto h-9 text-xs">
-              Sort: {OWNED_SORT_LABELS[sort]}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuRadioGroup
-              value={sort}
-              onValueChange={(value) => {
-                setSort(value as OwnedSort);
-                setPage(1);
-              }}
-            >
-              {OWNED_SORTS.map((value) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  {OWNED_SORT_LABELS[value]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="ml-auto flex gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-9 text-xs">
+                Sort: {OWNED_SORT_LABELS[sort]}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => {
+                  setSort(value as OwnedSort);
+                  setPage(1);
+                }}
+              >
+                {OWNED_SORTS.map((value) => (
+                  <DropdownMenuRadioItem key={value} value={value}>
+                    {OWNED_SORT_LABELS[value]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <PerRowDropdown
+            value={perRow}
+            onChange={setPerRow}
+            className="h-9 text-xs"
+          />
+        </div>
       </div>
 
       {result.error && !data ? (
@@ -266,7 +278,7 @@ export function OwnedObjektsContent({
           onRetry={() => result.refetch()}
         />
       ) : !data ? (
-        <OwnedObjektsSkeleton />
+        <OwnedObjektsSkeleton gridStyle={gridStyle} />
       ) : (
         <div className="space-y-4">
           <OwnedObjektsSummary
@@ -310,15 +322,16 @@ export function OwnedObjektsContent({
           ) : (
             <div
               className={cn(
-                "grid grid-cols-3 gap-3 transition-opacity sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
+                "grid gap-1 transition-opacity sm:gap-2",
                 result.isPlaceholderData && "opacity-60",
               )}
+              style={gridStyle}
             >
               {data.results.map((objekt, index) => (
                 <OwnedObjektCard
                   key={objekt.objektId}
                   objekt={objekt}
-                  priority={index < 8}
+                  priority={index < perRow * 2}
                   onOpen={setOpen}
                 />
               ))}
@@ -476,11 +489,15 @@ function EmptyMessage({
   );
 }
 
-function OwnedObjektsSkeleton() {
+function OwnedObjektsSkeleton({
+  gridStyle,
+}: {
+  gridStyle: { gridTemplateColumns: string };
+}) {
   return (
     <div className="space-y-4" aria-busy="true">
-      <div className="h-5 w-72 animate-pulse rounded bg-muted" />
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
+      <div className="h-5 w-72 max-w-full animate-pulse rounded bg-muted" />
+      <div className="grid gap-1 sm:gap-2" style={gridStyle}>
         {Array.from({ length: 16 }, (_, i) => `owned-sk-${i}`).map((id) => (
           <div key={id} className="space-y-1">
             <div className="aspect-[11/17] w-full animate-pulse rounded bg-muted" />

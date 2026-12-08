@@ -97,7 +97,7 @@ export default async function ProgressNicknamePage({
   const showClaimBanner = !session || !isViewerLinked;
 
   return (
-    <div className="mx-auto w-full max-w-[96rem] px-4 py-6 space-y-6">
+    <div className="mx-auto w-full max-w-[96rem] px-2 py-4 space-y-6 sm:px-4 sm:py-6">
       {showClaimBanner && <ClaimBanner isSignedIn={!!session} />}
       {huntCount > 0 && (
         <div className="flex justify-end">

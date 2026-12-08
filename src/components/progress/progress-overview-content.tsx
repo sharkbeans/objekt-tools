@@ -366,7 +366,7 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
             Objekts
           </TabsTrigger>
           <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
-            Progress
+            Grids &amp; Progress
           </TabsTrigger>
         </TabsList>
 
