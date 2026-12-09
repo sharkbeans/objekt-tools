@@ -131,6 +131,11 @@ services:
       DISCORD_INVITE_URL: ${DISCORD_INVITE_URL:-}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       INDEXER_DATABASE_URL: ${INDEXER_DATABASE_URL:-}
+      # Failover to a second indexer — see src/lib/db/indexer-failover.ts.
+      INDEXER_SECONDARY_DATABASE_URL: ${INDEXER_SECONDARY_DATABASE_URL:-}
+      INDEXER_PREFERRED_SOURCE: ${INDEXER_PREFERRED_SOURCE:-}
+      INDEXER_FAILOVER_COOLDOWN_MS: ${INDEXER_FAILOVER_COOLDOWN_MS:-}
+      INDEXER_MAX_LAG_MS: ${INDEXER_MAX_LAG_MS:-}
       MIRROR_DATABASE_URL: ${MIRROR_DATABASE_URL:-}
       # objekt.top public API fallback while the indexer is unreachable —
       # see src/lib/indexer-fallback.ts. On unless INDEXER_API_FALLBACK=off.

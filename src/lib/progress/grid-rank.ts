@@ -1,4 +1,4 @@
-import { indexerPool } from "@/lib/db/indexer";
+import { primaryIndexerPool } from "@/lib/db/indexer";
 import { ZERO_ADDRESS } from "@/lib/indexer-constants";
 import { isIndexerBypassed } from "@/lib/indexer-fallback";
 import {
@@ -93,8 +93,11 @@ export async function getGridRank(
     async () => {
       // No API equivalent ranks every crafter; while the indexer is known to
       // be down, fail at once instead of waiting on a connection timeout.
+      // Never from the secondary indexer, which has no pre-migration grids
+      // under Base wallets (see primaryIndexerPool): a failed refresh keeps
+      // serving the previous board instead.
       if (isIndexerBypassed()) throw new Error("Indexer unavailable");
-      const res = await indexerPool.query<CraftCountRow>(
+      const res = await primaryIndexerPool.query<CraftCountRow>(
         `
           select reward."to" as address, count(*)::text as n
           from transfer reward

@@ -1,5 +1,9 @@
 import { gt, sql } from "drizzle-orm";
-import { indexer } from "@/lib/db/indexer";
+import {
+  configuredIndexerSources,
+  primaryIndexer,
+  secondaryIndexer,
+} from "@/lib/db/indexer";
 import {
   isMirrorEnabled,
   mirrorLocal,
@@ -17,7 +21,7 @@ import {
 } from "@/lib/objekt-top-api";
 
 export type SyncCollectionsResult = {
-  source: "indexer" | "objekt-top-api";
+  source: "indexer" | "secondary-indexer" | "objekt-top-api";
   resumedAfter: string | null;
   upsertedCount: number;
   fetchMs: number;
@@ -103,10 +107,11 @@ async function setCursorTs(key: string, cursorTs: Date): Promise<void> {
 
 const COLLECTION_BATCH_SIZE = 500;
 
-// Incremental sync of the remote indexer's `collection` table into the local
-// mirror. Cursor = collection.created_at (confirmed indexed on the remote —
-// objekt-tcg's catalog-sync already relies on this column against the same
-// indexer DB). Collection metadata is effectively immutable once minted, so —
+// Incremental sync of our own indexer's `collection` table into the local
+// mirror. Always our indexer, never the secondary: the mirror's uuids must be
+// the ones our indexer's objekt rows point at. Cursor = collection.created_at
+// (confirmed indexed on the remote — objekt-tcg's catalog-sync already relies
+// on this column against the same indexer DB). Collection metadata is effectively immutable once minted, so —
 // like objekt-tcg — this won't catch the indexer correcting an existing row
 // in place; a full backfill is always available by deleting sync_state's
 // 'collection' row and rerunning. Unlike objekt-tcg's sync, this upserts
@@ -115,7 +120,7 @@ export async function syncCollections(): Promise<SyncCollectionsResult> {
   const cursorTs = await getCursorTs("collection");
 
   const start = Date.now();
-  const query = indexer.select().from(collections);
+  const query = primaryIndexer.select().from(collections);
   const rows = cursorTs
     ? await query.where(gt(collections.createdAt, cursorTs))
     : await query;
@@ -132,6 +137,7 @@ export async function syncCollections(): Promise<SyncCollectionsResult> {
 
   for (let i = 0; i < rows.length; i += COLLECTION_BATCH_SIZE) {
     const batch = rows.slice(i, i + COLLECTION_BATCH_SIZE);
+    await dropForeignUuids(batch);
     await mirrorLocal
       .insert(collections)
       .values(batch)
@@ -164,6 +170,56 @@ export async function syncCollections(): Promise<SyncCollectionsResult> {
     source: "indexer",
     resumedAfter: cursorTs?.toISOString() ?? null,
     upsertedCount: rows.length,
+    fetchMs,
+  };
+}
+
+// Each indexer gives a collection first seen on Base its own uuid, so a row a
+// fallback sync added (from the secondary indexer or the objekt.top API) can
+// hold a collection_id that our indexer has under another uuid. Drop those
+// before the upsert, which would otherwise hit the unique collection_id index
+// and fail every run from then on.
+async function dropForeignUuids(
+  batch: Array<{ id: string; collectionId: string }>,
+): Promise<void> {
+  await mirrorLocalPool.query(
+    `DELETE FROM collection m
+     USING unnest($1::text[], $2::uuid[]) AS b(collection_id, id)
+     WHERE m.collection_id = b.collection_id AND m.id <> b.id`,
+    [batch.map((row) => row.collectionId), batch.map((row) => row.id)],
+  );
+}
+
+// Used while our indexer is unreachable and a secondary indexer is
+// configured. Like the API fallback below, it only inserts collections the
+// mirror lacks and never moves the cursor, so syncCollections() later
+// resumes where it stopped and replaces these rows with our indexer's. The
+// cursor stays put, so each run re-reads everything the secondary has added
+// since then: a handful of rows.
+export async function syncCollectionsFromSecondary(): Promise<SyncCollectionsResult> {
+  const cursorTs = await getCursorTs("collection");
+
+  const start = Date.now();
+  const query = secondaryIndexer.select().from(collections);
+  const rows = cursorTs
+    ? await query.where(gt(collections.createdAt, cursorTs))
+    : await query;
+  const fetchMs = Date.now() - start;
+
+  let insertedCount = 0;
+  for (let i = 0; i < rows.length; i += COLLECTION_BATCH_SIZE) {
+    const inserted = await mirrorLocal
+      .insert(collections)
+      .values(rows.slice(i, i + COLLECTION_BATCH_SIZE))
+      .onConflictDoNothing()
+      .returning({ id: collections.id });
+    insertedCount += inserted.length;
+  }
+
+  return {
+    source: "secondary-indexer",
+    resumedAfter: cursorTs?.toISOString() ?? null,
+    upsertedCount: insertedCount,
     fetchMs,
   };
 }
@@ -243,14 +299,26 @@ export async function syncCollectionsFromApi(): Promise<SyncCollectionsResult> {
   };
 }
 
+// Our indexer, else the secondary indexer, else the objekt.top API.
 async function syncCollectionsWithFallback(): Promise<SyncCollectionsResult> {
   try {
     return await syncCollections();
   } catch (error) {
-    if (!isApiFallbackEnabled()) throw error;
-    markIndexerFailed(error);
+    let lastError = error;
+    if (configuredIndexerSources().includes("secondary")) {
+      console.warn(
+        `Indexer collection sync failed (${describeError(error)}); adding new collections from the secondary indexer instead`,
+      );
+      try {
+        return await syncCollectionsFromSecondary();
+      } catch (secondaryError) {
+        lastError = secondaryError;
+      }
+    }
+    if (!isApiFallbackEnabled()) throw lastError;
+    markIndexerFailed(lastError);
     console.warn(
-      `Indexer collection sync failed (${describeError(error)}); adding new collections from the objekt.top API instead`,
+      `Indexer collection sync failed (${describeError(lastError)}); adding new collections from the objekt.top API instead`,
     );
     return syncCollectionsFromApi();
   }

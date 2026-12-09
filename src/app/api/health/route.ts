@@ -1,7 +1,15 @@
 import net from "node:net";
 import { NextResponse } from "next/server";
 import { readCosmoLoginHealth } from "@/lib/cosmo/login-health";
-import { indexerPool } from "@/lib/db/indexer";
+import {
+  checkIndexerFreshness,
+  configuredIndexerSources,
+  getActiveIndexerSource,
+  getIndexerSourceStates,
+  indexerPool,
+  probeIndexerSource,
+} from "@/lib/db/indexer";
+import type { IndexerSourceName } from "@/lib/db/indexer-failover";
 import {
   getMirrorHealthSnapshot,
   isMirrorEnabled,
@@ -40,35 +48,38 @@ function isSaturated(stats: PoolStats | null): boolean {
 
 const PROBE_TIMEOUT_MS = 5000;
 
+type ProbeResult = { ok: true } | { ok: false; error: string };
+
 // Pool counters alone missed the 2026-07-18 outage: stuck clients showed
 // total 8 / idle 0 / waiting 0 between requests, so isSaturated stayed false
 // for ten hours. Only actually running a query proves the pool can serve one —
 // and a probe failing with a checkout timeout trips the pool recycler even
 // when no user traffic is arriving.
-async function probeIndexer(): Promise<
-  { ok: true } | { ok: false; error: string }
+//
+// Each configured indexer source is probed on its own, ignoring its failover
+// cooldown, so a source that has recovered goes back into rotation here
+// without waiting for user traffic to try it.
+async function probeIndexers(): Promise<
+  Partial<Record<IndexerSourceName, ProbeResult>>
 > {
-  if (!process.env.INDEXER_DATABASE_URL) return { ok: true };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      indexerPool.query("select 1"),
-      new Promise((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("indexer probe timed out")),
-          PROBE_TIMEOUT_MS,
-        );
-      }),
-    ]);
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  if (!process.env.INDEXER_DATABASE_URL) return {};
+  const sources = configuredIndexerSources();
+  const results = await Promise.all(
+    sources.map((source) => probeIndexerSource(source, PROBE_TIMEOUT_MS)),
+  );
+  return Object.fromEntries(sources.map((source, i) => [source, results[i]]));
+}
+
+// Serving if any source answers; otherwise the preferred source's error.
+function overallProbe(
+  probes: Partial<Record<IndexerSourceName, ProbeResult>>,
+): ProbeResult {
+  const results = configuredIndexerSources().flatMap((source) => {
+    const result = probes[source];
+    return result ? [result] : [];
+  });
+  if (results.length === 0) return { ok: true };
+  return results.find((result) => result.ok) ?? results[0];
 }
 
 function dialTcp(host: string, port: number): Promise<"ok" | "unreachable"> {
@@ -146,14 +157,27 @@ async function probeApiFallback(): Promise<
 }
 
 export async function GET() {
-  const probe = await probeIndexer();
-  const tcp = probe.ok ? undefined : await probeIndexerTcp();
-  const upstreamTcp = probe.ok ? undefined : await probeIndexerUpstreamTcp();
-  if (!probe.ok) {
+  // The health check is hit every 30s, so it also keeps the freshness
+  // comparison running when no user traffic arrives to start it.
+  const [probes] = await Promise.all([
+    probeIndexers(),
+    process.env.INDEXER_DATABASE_URL
+      ? checkIndexerFreshness().catch(() => {})
+      : undefined,
+  ]);
+  const probe = overallProbe(probes);
+  // The TCP dials diagnose INDEXER_DATABASE_URL, the primary source.
+  const primaryProbe = probes.primary ?? { ok: true };
+  const tcp = primaryProbe.ok ? undefined : await probeIndexerTcp();
+  const upstreamTcp = primaryProbe.ok
+    ? undefined
+    : await probeIndexerUpstreamTcp();
+  if (!primaryProbe.ok) {
     console.error(
-      `Indexer probe failed (${probe.error}); raw TCP to indexer: ${tcp}; raw TCP to upstream: ${upstreamTcp}`,
+      `Indexer probe failed (${primaryProbe.error}); raw TCP to indexer: ${tcp}; raw TCP to upstream: ${upstreamTcp}`,
     );
   }
+  const secondaryConfigured = probes.secondary !== undefined;
   const indexerStats = getIndexerPoolStats();
   const saturated = isSaturated(indexerStats);
 
@@ -185,6 +209,17 @@ export async function GET() {
           ? "objekt-top-api"
           : "unavailable",
       indexerProbe: probe,
+      ...(secondaryConfigured
+        ? {
+            // Where indexer reads go right now, and each source's state,
+            // including how far behind the freshest one it is.
+            indexerSource: getActiveIndexerSource(),
+            indexerSources: getIndexerSourceStates().map((state) => ({
+              ...state,
+              probe: probes[state.source],
+            })),
+          }
+        : {}),
       ...(apiFallback !== undefined
         ? {
             apiFallback: {
