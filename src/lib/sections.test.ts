@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   allOrigins,
+  isCollectionPath,
   isRootOnlyPath,
-  legacyCollectPath,
+  retiredHostRedirect,
+  rootCollectionRoute,
   sectionAbsoluteUrl,
   sectionForHostname,
   sectionHref,
@@ -40,9 +42,12 @@ describe("sections (disabled mode)", () => {
     assert.equal(subdomainsEnabled(), false);
   });
 
-  it("sectionHref returns internal paths unchanged", () => {
+  it("sectionHref returns internal paths unchanged, except collections", () => {
     assert.equal(sectionHref("/list/abc"), "/list/abc");
-    assert.equal(sectionHref("/collection/abc"), "/collection/abc");
+    // Collections are /@nick on every host.
+    assert.equal(sectionHref("/collection/abc"), "/@abc");
+    assert.equal(sectionHref("/collection/abc?view=progress"), "/@abc/grids");
+    assert.equal(sectionHref("/collection"), "/collection");
     assert.equal(sectionHref("/notifications"), "/notifications");
     assert.equal(
       sectionHref("/list/mine?x=1", { currentSection: "list" }),
@@ -63,6 +68,16 @@ describe("sections (disabled mode)", () => {
   it("allOrigins is just the root origin", () => {
     assert.deepEqual(allOrigins(), ["https://objekt.my"]);
   });
+
+  it("rootCollectionRoute still serves /@nick without subdomains", () => {
+    assert.deepEqual(rootCollectionRoute("/@nick", ""), {
+      rewrite: "/collection/nick",
+    });
+  });
+
+  it("retiredHostRedirect does nothing without a root domain", () => {
+    assert.equal(retiredHostRedirect("collect.objekt.my", "/@nick", ""), null);
+  });
 });
 
 describe("sections (enabled)", () => {
@@ -75,7 +90,9 @@ describe("sections (enabled)", () => {
   it("sectionForHostname classifies hosts", () => {
     assert.equal(sectionForHostname("objekt.my"), "root");
     assert.equal(sectionForHostname("www.objekt.my"), "root");
-    assert.equal(sectionForHostname("collect.objekt.my"), "collect");
+    // Collections moved to the root host; collect./grid. only redirect.
+    assert.equal(sectionForHostname("collect.objekt.my"), null);
+    assert.equal(sectionForHostname("grid.objekt.my"), null);
     assert.equal(sectionForHostname("list.objekt.my"), "list");
     assert.equal(sectionForHostname("create.objekt.my"), "create");
     assert.equal(sectionForHostname("LIST.OBJEKT.MY"), "list");
@@ -94,16 +111,16 @@ describe("sections (enabled)", () => {
   it("toExternalPath maps internal paths to clean section paths", () => {
     assert.deepEqual(toExternalPath("/collection"), {
       section: "collect",
-      path: "/",
+      path: "/collection",
     });
-    // A collection's clean URL is /@nick, like a profile link.
+    // A collection's clean URL is /@nick on the root host.
     assert.deepEqual(toExternalPath("/collection/nick/member"), {
       section: "collect",
       path: "/@nick/member",
     });
     assert.deepEqual(toExternalPath("/collection/by-wallet/0xabc"), {
       section: "collect",
-      path: "/by-wallet/0xabc",
+      path: "/collection/by-wallet/0xabc",
     });
     assert.deepEqual(toExternalPath("/list/abc/og"), {
       section: "list",
@@ -124,14 +141,14 @@ describe("sections (enabled)", () => {
   });
 
   it("toInternalPath is the inverse mapping", () => {
-    assert.equal(toInternalPath("collect", "/"), "/collection");
+    assert.equal(toInternalPath("collect", "/collection"), "/collection");
     assert.equal(toInternalPath("collect", "/@nick"), "/collection/nick");
     assert.equal(
       toInternalPath("collect", "/%40nick/member"),
       "/collection/nick/member",
     );
     assert.equal(
-      toInternalPath("collect", "/by-wallet/0xabc"),
+      toInternalPath("collect", "/collection/by-wallet/0xabc"),
       "/collection/by-wallet/0xabc",
     );
     assert.equal(toInternalPath("list", "/abc/og"), "/list/abc/og");
@@ -154,13 +171,94 @@ describe("sections (enabled)", () => {
     }
   });
 
-  it("legacyCollectPath moves pre-@ collection links to /@nick", () => {
-    assert.equal(legacyCollectPath("/nick"), "/@nick");
-    assert.equal(legacyCollectPath("/nick/member"), "/@nick/member");
-    assert.equal(legacyCollectPath("/@nick"), null);
-    assert.equal(legacyCollectPath("/%40nick"), null);
-    assert.equal(legacyCollectPath("/by-wallet/0xabc"), null);
-    assert.equal(legacyCollectPath("/"), null);
+  it("rootCollectionRoute serves collections at /@nick", () => {
+    assert.deepEqual(rootCollectionRoute("/@nick", ""), {
+      rewrite: "/collection/nick",
+    });
+    assert.deepEqual(rootCollectionRoute("/%40nick/member", "?a=1"), {
+      rewrite: "/collection/nick/member?a=1",
+    });
+    // The Grids tab has a path; the page still reads ?view=progress.
+    assert.deepEqual(rootCollectionRoute("/@nick/grids", "?a=1"), {
+      rewrite: "/collection/nick?a=1&view=progress",
+    });
+    assert.deepEqual(rootCollectionRoute("/@nick", "?view=progress&a=1"), {
+      redirect: "/@nick/grids?a=1",
+    });
+    const wallet = `0x${"a".repeat(40)}`;
+    assert.deepEqual(rootCollectionRoute(`/@${wallet}`, ""), {
+      rewrite: `/collection/by-wallet/${wallet}`,
+    });
+    // The internal form redirects to the clean one.
+    assert.deepEqual(rootCollectionRoute("/collection/nick", ""), {
+      redirect: "/@nick",
+    });
+    assert.deepEqual(
+      rootCollectionRoute("/collection/nick", "?view=progress"),
+      { redirect: "/@nick/grids" },
+    );
+    assert.deepEqual(rootCollectionRoute("/collection/nick/member", ""), {
+      redirect: "/@nick/member",
+    });
+    assert.equal(rootCollectionRoute("/collection", ""), null);
+    assert.equal(rootCollectionRoute("/collection/by-wallet/0xabc", ""), null);
+    assert.equal(rootCollectionRoute("/u/@nick", ""), null);
+    assert.equal(rootCollectionRoute("/list", ""), null);
+    assert.equal(rootCollectionRoute("/@", ""), null);
+  });
+
+  it("retiredHostRedirect sends collect./grid. links to the root host", () => {
+    const collect = "collect.objekt.my";
+    const grid = "grid.objekt.my";
+    assert.equal(
+      retiredHostRedirect(collect, "/@nick", ""),
+      "https://objekt.my/@nick",
+    );
+    assert.equal(
+      retiredHostRedirect(collect, "/@nick", "?view=progress"),
+      "https://objekt.my/@nick/grids",
+    );
+    assert.equal(
+      retiredHostRedirect(collect, "/@nick/member", ""),
+      "https://objekt.my/@nick/member",
+    );
+    // Links from before collections took an @.
+    assert.equal(
+      retiredHostRedirect(collect, "/nick", ""),
+      "https://objekt.my/@nick",
+    );
+    assert.equal(
+      retiredHostRedirect(collect, "/", ""),
+      "https://objekt.my/collection",
+    );
+    assert.equal(
+      retiredHostRedirect(collect, "/by-wallet/0xabc", ""),
+      "https://objekt.my/collection/by-wallet/0xabc",
+    );
+    assert.equal(
+      retiredHostRedirect(collect, "/link", ""),
+      "https://objekt.my/link",
+    );
+    assert.equal(
+      retiredHostRedirect(grid, "/@nick", ""),
+      "https://objekt.my/@nick/grids",
+    );
+    assert.equal(
+      retiredHostRedirect(grid, "/@nick/member", ""),
+      "https://objekt.my/@nick/member",
+    );
+    assert.equal(retiredHostRedirect("list.objekt.my", "/@nick", ""), null);
+    assert.equal(retiredHostRedirect("objekt.my", "/@nick", ""), null);
+  });
+
+  it("isCollectionPath", () => {
+    assert.equal(isCollectionPath("/@nick"), true);
+    assert.equal(isCollectionPath("/%40nick/grids"), true);
+    assert.equal(isCollectionPath("/collection"), true);
+    assert.equal(isCollectionPath("/collection/by-wallet/0xabc"), true);
+    assert.equal(isCollectionPath("/u/@nick"), false);
+    assert.equal(isCollectionPath("/collections"), false);
+    assert.equal(isCollectionPath("/"), false);
   });
 
   it("isRootOnlyPath", () => {
@@ -171,11 +269,7 @@ describe("sections (enabled)", () => {
     assert.equal(isRootOnlyPath("/sign-in"), true);
     assert.equal(isRootOnlyPath("/@nick"), true);
     assert.equal(isRootOnlyPath("/%40nick"), true);
-    // On the collect host "/@nick" is that collector's grids.
-    assert.equal(isRootOnlyPath("/@nick", "collect"), false);
-    assert.equal(isRootOnlyPath("/%40nick", "collect"), false);
-    assert.equal(isRootOnlyPath("/@nick", "list"), true);
-    assert.equal(isRootOnlyPath("/link", "collect"), true);
+    assert.equal(isRootOnlyPath("/u/@nick"), true);
     // The extension store listings and the extension's own panel link here —
     // one stable URL. Before this was root-only it fell through to the
     // [address] profile route and rendered an empty profile with a 200.
@@ -193,14 +287,13 @@ describe("sections (enabled)", () => {
   });
 
   it("sectionOrigin builds subdomain origins", () => {
-    assert.equal(sectionOrigin("collect"), "https://collect.objekt.my");
+    assert.equal(sectionOrigin("collect"), "https://objekt.my");
     assert.equal(sectionOrigin("list"), "https://list.objekt.my");
   });
 
   it("allOrigins lists root + all section origins", () => {
     assert.deepEqual(allOrigins(), [
       "https://objekt.my",
-      "https://collect.objekt.my",
       "https://list.objekt.my",
       "https://create.objekt.my",
     ]);
@@ -223,7 +316,13 @@ describe("sections (enabled)", () => {
     assert.equal(sectionHref("/list"), "https://list.objekt.my/");
     assert.equal(
       sectionHref("/collection/nick", { currentSection: "list" }),
-      "https://collect.objekt.my/@nick",
+      "https://objekt.my/@nick",
+    );
+    assert.equal(
+      sectionHref("/collection/nick?view=progress", {
+        currentSection: "list",
+      }),
+      "https://objekt.my/@nick/grids",
     );
     assert.equal(
       sectionHref("/list/mine?x=1"),
@@ -234,8 +333,13 @@ describe("sections (enabled)", () => {
   it("sectionHref: root-owned paths — relative on root, absolute from a section", () => {
     assert.equal(sectionHref("/notifications"), "/notifications");
     assert.equal(sectionHref("/"), "/");
+    assert.equal(sectionHref("/collection/nick"), "/@nick");
     assert.equal(
-      sectionHref("/link", { currentSection: "collect" }),
+      sectionHref("/collection/nick", { currentSection: "collect" }),
+      "/@nick",
+    );
+    assert.equal(
+      sectionHref("/link", { currentSection: "list" }),
       "https://objekt.my/link",
     );
     assert.equal(
@@ -255,7 +359,7 @@ describe("sections (enabled)", () => {
   it("sectionAbsoluteUrl points at the owning host", () => {
     assert.equal(
       sectionAbsoluteUrl("/collection/nick"),
-      "https://collect.objekt.my/@nick",
+      "https://objekt.my/@nick",
     );
     assert.equal(
       sectionAbsoluteUrl("/list/abc/og?v=2"),

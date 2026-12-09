@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { cosmoAccount } from "@/lib/db/schema";
 import { countSavedHunts } from "@/lib/hunts/saved-hunts";
 import { decodeRouteParam } from "@/lib/route-params";
-import { sectionAbsoluteUrl } from "@/lib/sections";
+import { sectionAbsoluteUrl, sectionHref } from "@/lib/sections";
 
 export async function generateMetadata({
   params,
@@ -75,7 +75,10 @@ export default async function ProgressNicknamePage({
     }
     const qs = query.toString();
     redirect(
-      `/collection/${encodeURIComponent(resolved.nickname)}${qs ? `?${qs}` : ""}`,
+      sectionHref(
+        `/collection/${encodeURIComponent(resolved.nickname)}${qs ? `?${qs}` : ""}`,
+        { currentSection: "collect" },
+      ),
     );
   }
 

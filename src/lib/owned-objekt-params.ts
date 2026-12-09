@@ -319,29 +319,38 @@ function parsePositiveInt(value: string | null, fallback: number, max: number) {
   return Math.min(parsed, max);
 }
 
-// A collector's page has two tabs. Objekts is the default and owns the rest
-// of the query string; Progress is `?view=progress` and keeps nothing else.
+// A collector's page has two tabs. Objekts is the default (objekt.my/@nick)
+// and owns the rest of the query string; Grids is /@nick/grids, which the
+// proxy serves as the overview with `?view=progress`, and keeps nothing else.
 export type CollectionView = "objekts" | "progress";
 export const PROGRESS_VIEW = "progress";
 
-export function collectionViewFromParams(
+/**
+ * The tab a collection URL opens. The browser sees /@nick/grids; a server
+ * render of the rewritten request may see ?view=progress instead, so both
+ * count, and the two always agree.
+ */
+export function collectionView(
+  pathname: string,
   params: URLSearchParams,
 ): CollectionView {
-  return params.get("view") === PROGRESS_VIEW ? "progress" : "objekts";
+  return /\/grids\/?$/.test(pathname) || params.get("view") === PROGRESS_VIEW
+    ? "progress"
+    : "objekts";
 }
 
 /**
  * The query string the Objekts tab should write for `queryString`, given the
- * URL's current one, or null to leave the URL alone. Null once the URL says
- * Progress: the tab switch has already happened, and writing here would
+ * current location, or null to leave the URL alone. Null once the URL says
+ * Grids: the tab switch has already happened, and writing here would
  * switch it straight back. An old `?view=objekts` link is rewritten without
  * the view, since Objekts is the default.
  */
 export function objektsTabUrlSearch(
-  currentSearch: string,
+  current: { pathname: string; search: string },
   queryString: string,
 ): string | null {
-  const current = new URLSearchParams(currentSearch);
-  if (collectionViewFromParams(current) === "progress") return null;
-  return current.toString() === queryString ? null : queryString;
+  const params = new URLSearchParams(current.search);
+  if (collectionView(current.pathname, params) === "progress") return null;
+  return params.toString() === queryString ? null : queryString;
 }

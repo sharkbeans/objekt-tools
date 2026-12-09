@@ -8,7 +8,6 @@ import {
   toExternalPath,
 } from "@/lib/sections";
 import {
-  profileSitemapEntries,
   renderSitemap,
   type SitemapEntry,
   sitemapEntriesForSection,
@@ -31,15 +30,18 @@ function xml(body: string) {
 export async function GET() {
   const hostname = (await headers()).get("host") ?? "";
 
-  // Single-host mode: every path stays in its internal form on one origin.
+  // Single-host mode: every path stays in its internal form on one origin,
+  // except collections, which are /@nick everywhere.
   if (!subdomainsEnabled()) {
     const perSection = await Promise.all([
       sitemapEntriesForSection("root"),
-      ...SECTION_IDS.map((section) => sitemapEntriesForSection(section)),
+      ...SECTION_IDS.filter((section) => section !== "collect").map((section) =>
+        sitemapEntriesForSection(section),
+      ),
     ]);
     const entries: SitemapEntry[] = [
       ...perSection.flat(),
-      ...(await profileSitemapEntries()),
+      ...(await collectionSitemapEntries()),
     ];
     return xml(renderSitemap(rootUrl(), entries));
   }
@@ -50,7 +52,7 @@ export async function GET() {
   if (who === null || who === "root") {
     const entries: SitemapEntry[] = [
       ...(await sitemapEntriesForSection("root")),
-      ...(await profileSitemapEntries()),
+      ...(await collectionSitemapEntries()),
     ];
     return xml(renderSitemap(rootUrl(), entries));
   }
@@ -65,4 +67,13 @@ export async function GET() {
   });
 
   return xml(renderSitemap(sectionOrigin(who), entries));
+}
+
+// Collections live on the root host, as /@nick (see sections.ts).
+async function collectionSitemapEntries(): Promise<SitemapEntry[]> {
+  const internal = await sitemapEntriesForSection("collect");
+  return internal.flatMap((entry) => {
+    const external = toExternalPath(entry.path);
+    return external ? [{ ...entry, path: external.path }] : [];
+  });
 }

@@ -25,7 +25,7 @@ export function useCosmoLink() {
     ? "/sign-in"
     : !data
       ? "/link"
-      : `/@${encodeURIComponent(data.nickname ?? data.address)}`;
+      : `/u/@${encodeURIComponent(data.nickname ?? data.address)}`;
 
   return { profileHref, isLinked: !!data, isLoading, refetch };
 }

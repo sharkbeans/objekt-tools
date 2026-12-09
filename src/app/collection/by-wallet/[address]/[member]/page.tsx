@@ -37,6 +37,9 @@ export default async function CollectionWalletMemberRedirectPage({
   }
   const qs = query.toString();
   redirect(
-    `/collection/${encodeURIComponent(resolved.nickname)}/${encodeURIComponent(resolveMemberCasing(member) ?? member)}${qs ? `?${qs}` : ""}`,
+    sectionHref(
+      `/collection/${encodeURIComponent(resolved.nickname)}/${encodeURIComponent(resolveMemberCasing(member) ?? member)}${qs ? `?${qs}` : ""}`,
+      { currentSection: "collect" },
+    ),
   );
 }

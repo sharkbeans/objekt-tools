@@ -156,7 +156,7 @@ export function OwnedObjektsContent({
     limit: OWNED_DEFAULT_LIMIT,
   }).toString();
   useEffect(() => {
-    const next = objektsTabUrlSearch(window.location.search, queryString);
+    const next = objektsTabUrlSearch(window.location, queryString);
     if (next === null) return;
     router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
   }, [queryString, pathname, router]);

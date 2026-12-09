@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Loader2Icon, ShareIcon } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -20,7 +20,7 @@ import { decodeGroupedValue } from "@/lib/filter-utils";
 import { realMembersByArtist, type ValidArtist } from "@/lib/filters";
 import {
   type CollectionView,
-  collectionViewFromParams,
+  collectionView,
   PROGRESS_VIEW,
 } from "@/lib/owned-objekt-params";
 import { renderProgressCardToCanvas } from "@/lib/progress/progress-card-render";
@@ -58,10 +58,9 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     setClientReady(true);
   }, []);
 
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeTab = collectionViewFromParams(searchParams);
+  const activeTab = collectionView(pathname, searchParams);
 
   // The progress scan is the slow one: only run it once Progress is opened.
   // Its session cache still paints a wallet already looked at.
@@ -120,14 +119,20 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
 
   const setActiveTab = useCallback(
     (next: CollectionView) => {
-      // Progress keeps nothing else in the URL; Objekts writes its own params
+      // Both tabs are this one page, so only the URL changes (/@nick or
+      // /@nick/grids): no navigation, and neither tab loses what it loaded.
+      // Grids keeps nothing else in the URL; Objekts writes its own params
       // once it mounts (owned-objekts-content.tsx).
-      router.replace(
-        next === "progress" ? `${pathname}?view=${PROGRESS_VIEW}` : pathname,
-        { scroll: false },
+      window.history.replaceState(
+        null,
+        "",
+        sectionHref(
+          `/collection/${encodeURIComponent(nickname)}${next === "progress" ? `?view=${PROGRESS_VIEW}` : ""}`,
+          { currentSection: "collect" },
+        ),
       );
     },
-    [pathname, router],
+    [nickname],
   );
 
   // Searching another collector from the Progress tab opens their Progress

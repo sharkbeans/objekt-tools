@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  collectionViewFromParams,
+  collectionView,
   DEFAULT_OWNED_SORT,
   defaultOwnedObjektQuery,
   formatOwnedSerial,
@@ -160,31 +160,44 @@ describe("seasonRank", () => {
 
 describe("collection page tabs", () => {
   it("opens Objekts unless the URL asks for Progress", () => {
-    assert.equal(collectionViewFromParams(new URLSearchParams("")), "objekts");
-    assert.equal(
-      collectionViewFromParams(new URLSearchParams("view=objekts&q=jw")),
-      "objekts",
-    );
-    assert.equal(
-      collectionViewFromParams(new URLSearchParams("view=progress")),
-      "progress",
-    );
+    const view = (pathname: string, query: string) =>
+      collectionView(pathname, new URLSearchParams(query));
+    assert.equal(view("/@nick", ""), "objekts");
+    assert.equal(view("/@nick", "view=objekts&q=jw"), "objekts");
+    // The browser shows /@nick/grids; the server sees the rewrite's param.
+    assert.equal(view("/@nick/grids", ""), "progress");
+    assert.equal(view("/collection/nick", "view=progress"), "progress");
   });
+
+  const at = (pathname: string, search = "") => ({ pathname, search });
 
   it("writes the Objekts query when it differs from the URL", () => {
-    assert.equal(objektsTabUrlSearch("", "q=kotone+105"), "q=kotone+105");
-    assert.equal(objektsTabUrlSearch("?q=kotone+105", "q=kotone+105"), null);
+    assert.equal(
+      objektsTabUrlSearch(at("/@nick"), "q=kotone+105"),
+      "q=kotone+105",
+    );
+    assert.equal(
+      objektsTabUrlSearch(at("/@nick", "?q=kotone+105"), "q=kotone+105"),
+      null,
+    );
   });
 
-  it("never writes once the URL has switched to Progress", () => {
+  it("never writes once the URL has switched to Grids", () => {
     // The bug: Objekts stayed mounted for a render after the switch and
     // wrote its query back, bouncing the user to Objekts again.
-    assert.equal(objektsTabUrlSearch("?view=progress", "q=kotone+105"), null);
-    assert.equal(objektsTabUrlSearch("?view=progress", ""), null);
+    assert.equal(objektsTabUrlSearch(at("/@nick/grids"), "q=kotone+105"), null);
+    assert.equal(objektsTabUrlSearch(at("/@nick/grids"), ""), null);
+    assert.equal(
+      objektsTabUrlSearch(at("/collection/nick", "?view=progress"), ""),
+      null,
+    );
   });
 
   it("drops the old ?view=objekts now that Objekts is the default", () => {
-    assert.equal(objektsTabUrlSearch("?view=objekts", ""), "");
-    assert.equal(objektsTabUrlSearch("?view=objekts&q=jw", "q=jw"), "q=jw");
+    assert.equal(objektsTabUrlSearch(at("/@nick", "?view=objekts"), ""), "");
+    assert.equal(
+      objektsTabUrlSearch(at("/@nick", "?view=objekts&q=jw"), "q=jw"),
+      "q=jw",
+    );
   });
 });

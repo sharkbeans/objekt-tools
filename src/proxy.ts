@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
   isRootOnlyPath,
-  legacyCollectPath,
+  retiredHostRedirect,
+  rootCollectionRoute,
   rootDomain,
   rootUrl,
+  sectionAbsoluteUrl,
   sectionForHostname,
   sectionOrigin,
   subdomainsEnabled,
@@ -111,111 +113,110 @@ function upgradeSessionCookie(request: NextRequest, response: NextResponse) {
   });
 }
 
-export function proxy(request: NextRequest) {
-  const gate = previewGate(request);
-  if (gate) return gate;
-
-  // Host-based section routing — only when NEXT_PUBLIC_ROOT_DOMAIN is set.
-  if (!subdomainsEnabled()) {
-    return NextResponse.next();
-  }
-
-  const hostname = request.headers.get("host") ?? "";
-
-  // grid.<domain> isn't a real section — just bounce it to collect.
-  const domain = rootDomain();
-  const bareHost = hostname.toLowerCase().split(":")[0];
-  if (domain && bareHost === `grid.${domain}`) {
-    return NextResponse.redirect(
-      `${sectionOrigin("collect")}${request.nextUrl.pathname}${request.nextUrl.search}`,
-      301,
-    );
-  }
-
-  // trade.<domain> was retired with trades (plan 039) — any path lands on
-  // Match. Old trade links live on in Discord messages and bookmarks.
-  if (domain && bareHost === `trade.${domain}`) {
-    return NextResponse.redirect(`${rootUrl()}/match`, 301);
-  }
-
-  // www.<domain> served the whole site as a second copy for search engines to
-  // index. 308 rather than 301 so a stray API POST keeps its method.
-  if (domain && bareHost === `www.${domain}`) {
-    return NextResponse.redirect(
-      `${rootUrl()}${request.nextUrl.pathname}${request.nextUrl.search}`,
-      308,
-    );
-  }
-
-  const who = sectionForHostname(hostname);
-  // Unknown/internal hosts (cron container's app:3000, healthcheck on
-  // 127.0.0.1, localhost) are left completely untouched.
-  if (who === null) {
-    return NextResponse.next();
-  }
-
-  const path = request.nextUrl.pathname;
-  const search = request.nextUrl.search;
-
-  // Served as-is on every known host: API (all client fetches are relative),
-  // Next internals, the host-aware robots route, the /icon metadata route,
-  // and public/ assets (anything with a file extension).
-  if (
+// Served as-is on every known host: API (all client fetches are relative),
+// Next internals, the host-aware robots route, the /icon metadata route,
+// and public/ assets (anything with a file extension).
+function isPassThroughPath(path: string): boolean {
+  return (
     path.startsWith("/api/") ||
     path.startsWith("/_next/") ||
     path === "/robots.txt" ||
     path === "/icon" ||
     /\.[a-z0-9]+$/i.test(path)
-  ) {
+  );
+}
+
+// Collections moved onto the root host (objekt.my/@nick). Temporary
+// redirects while the new layout settles: browsers don't remember them.
+const COLLECTION_MOVE_STATUS = 302;
+
+export function proxy(request: NextRequest) {
+  const gate = previewGate(request);
+  if (gate) return gate;
+
+  const path = request.nextUrl.pathname;
+  const search = request.nextUrl.search;
+
+  // Host-based section routing — only when NEXT_PUBLIC_ROOT_DOMAIN is set.
+  if (subdomainsEnabled()) {
+    const hostname = request.headers.get("host") ?? "";
+    const domain = rootDomain();
+    const bareHost = hostname.toLowerCase().split(":")[0];
+
+    // trade.<domain> was retired with trades (plan 039) — any path lands on
+    // Match. Old trade links live on in Discord messages and bookmarks.
+    if (domain && bareHost === `trade.${domain}`) {
+      return NextResponse.redirect(`${rootUrl()}/match`, 301);
+    }
+
+    // www.<domain> served the whole site as a second copy for search engines
+    // to index. 308 rather than 301 so a stray API POST keeps its method.
+    if (domain && bareHost === `www.${domain}`) {
+      return NextResponse.redirect(`${rootUrl()}${path}${search}`, 308);
+    }
+
+    // collect.<domain> and grid.<domain>: collections live on the root host
+    // now. A tab still open there keeps working until it navigates.
+    const retired = retiredHostRedirect(hostname, path, search);
+    if (retired) {
+      if (isPassThroughPath(path)) return NextResponse.next();
+      return NextResponse.redirect(retired, COLLECTION_MOVE_STATUS);
+    }
+
+    const who = sectionForHostname(hostname);
+    // Unknown/internal hosts (cron container's app:3000, healthcheck on
+    // 127.0.0.1, localhost) are left completely untouched.
+    if (who === null) return NextResponse.next();
+    if (isPassThroughPath(path)) return NextResponse.next();
+
+    if (who !== "root") {
+      if (isRootOnlyPath(path)) {
+        return NextResponse.redirect(`${rootUrl()}${path}${search}`, 301);
+      }
+      // Internal-form paths (list.../list/abc) and wrong-section paths
+      // (list.../collection/x) go to their canonical external URL.
+      const ext = toExternalPath(path);
+      if (ext) {
+        return NextResponse.redirect(
+          sectionAbsoluteUrl(`${path}${search}`),
+          ext.section === "collect" ? COLLECTION_MOVE_STATUS : 301,
+        );
+      }
+      // Clean external path → rewrite onto the internal route tree. The
+      // browser URL keeps the clean form.
+      return NextResponse.rewrite(
+        new URL(`${toInternalPath(who, path)}${search}`, request.url),
+      );
+    }
+  } else if (isPassThroughPath(path)) {
     return NextResponse.next();
   }
 
-  if (who === "root") {
+  // Root host (or a single-host build): collections are /@nick here.
+  const collection = rootCollectionRoute(path, search);
+  if (collection && "redirect" in collection) {
+    return NextResponse.redirect(
+      new URL(collection.redirect, request.url),
+      COLLECTION_MOVE_STATUS,
+    );
+  }
+
+  if (subdomainsEnabled() && !collection) {
     // Old root-domain paths permanently moved to their section host.
     const ext = toExternalPath(path);
-    if (ext) {
+    if (ext && ext.section !== "collect") {
       return NextResponse.redirect(
         `${sectionOrigin(ext.section)}${ext.path}${search}`,
         301,
       );
     }
-    const response = NextResponse.next();
-    upgradeSessionCookie(request, response);
-    return response;
   }
 
-  // Section host.
-  if (isRootOnlyPath(path, who)) {
-    return NextResponse.redirect(`${rootUrl()}${path}${search}`, 301);
-  }
-
-  // Collections moved from collect.<domain>/nick to /@nick; old links
-  // (shared in Discord, bookmarked) follow.
-  if (who === "collect") {
-    const moved = legacyCollectPath(path);
-    if (moved) {
-      return NextResponse.redirect(
-        `${sectionOrigin("collect")}${moved}${search}`,
-        301,
-      );
-    }
-  }
-
-  // Internal-form paths (list.../list/abc) and wrong-section paths
-  // (list.../collection/x) both 301 to their canonical external URL.
-  const ext = toExternalPath(path);
-  if (ext) {
-    return NextResponse.redirect(
-      `${sectionOrigin(ext.section)}${ext.path}${search}`,
-      301,
-    );
-  }
-
-  // Clean external path → rewrite onto the internal route tree. The browser
-  // URL keeps the clean form.
-  return NextResponse.rewrite(
-    new URL(`${toInternalPath(who, path)}${search}`, request.url),
-  );
+  const response = collection
+    ? NextResponse.rewrite(new URL(collection.rewrite, request.url))
+    : NextResponse.next();
+  if (subdomainsEnabled()) upgradeSessionCookie(request, response);
+  return response;
 }
 
 export const config = {
