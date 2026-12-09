@@ -63,11 +63,11 @@ export function ProfileClient({
       if (res.status === 301) {
         const json = await res.json();
         if (json.nickname) {
-          router.replace(`/@${encodeURIComponent(json.nickname)}`);
+          router.replace(`/u/@${encodeURIComponent(json.nickname)}`);
           return null;
         }
         if (json.address) {
-          router.replace(`/@${encodeURIComponent(json.address)}`);
+          router.replace(`/u/@${encodeURIComponent(json.address)}`);
           return null;
         }
       }
@@ -77,7 +77,7 @@ export function ProfileClient({
       }
       const json = (await res.json()) as UserProfile;
       if (!hasProfilePrefix && json.nickname) {
-        router.replace(`/@${encodeURIComponent(json.nickname)}`);
+        router.replace(`/u/@${encodeURIComponent(json.nickname)}`);
         return null;
       }
       return json;
@@ -137,7 +137,7 @@ export function ProfileClient({
   const progressHref = sectionHref(
     `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}?view=progress`,
   );
-  const profilePath = `/@${encodeURIComponent(displayName)}`;
+  const profilePath = `/u/@${encodeURIComponent(displayName)}`;
   const linkHref = `/link?nickname=${encodeURIComponent(
     displayName,
   )}&returnTo=${encodeURIComponent(profilePath)}`;

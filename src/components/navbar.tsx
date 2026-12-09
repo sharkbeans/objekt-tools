@@ -43,7 +43,7 @@ import {
 import { useCosmoLink } from "@/hooks/use-cosmo-link";
 import { useUserRealtime } from "@/hooks/use-realtime";
 import { useSession } from "@/lib/auth-client";
-import { type SectionId, sectionHref } from "@/lib/sections";
+import { isCollectionPath, type SectionId, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 function useUnreadNotificationCount() {
@@ -64,10 +64,9 @@ type NavTab = "home" | "collection" | "match" | "tools" | null;
 
 /** Which top-level tab the current page belongs to. */
 function activeTab(pathname: string, section: SectionId | null): NavTab {
-  if (section === "collect") return "collection";
   if (section === "list" || section === "create") return "tools";
   if (pathname === "/") return "home";
-  if (pathname.startsWith("/collection")) return "collection";
+  if (isCollectionPath(pathname)) return "collection";
   if (pathname.startsWith("/match")) return "match";
   if (
     ["/list", "/objekt-maker", "/proofshot", "/spin"].some((p) =>

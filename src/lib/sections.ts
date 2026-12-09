@@ -1,28 +1,36 @@
 // Section → subdomain registry for host-based routing.
 //
-// Each tool section can be served from its own subdomain (collect.objekt.my,
-// list.objekt.my, ...) with clean paths: the section's internal path
-// prefix (/collection, /list, ...) is stripped from the public URL and
-// re-added by the middleware rewrite. The feature is enabled by setting
-// NEXT_PUBLIC_ROOT_DOMAIN (build-time); when unset, every helper degrades
-// to today's single-host, path-based behavior.
+// The list and create sections are served from their own subdomains
+// (list.objekt.my, create.objekt.my) with clean paths: the section's internal
+// path prefix (/list, /objekt-maker) is stripped from the public URL and
+// re-added by the proxy rewrite. That is enabled by setting
+// NEXT_PUBLIC_ROOT_DOMAIN (build-time); when unset, those helpers degrade to
+// single-host, path-based behavior.
+//
+// Collections are different: they live on the root host in every mode.
+// objekt.my/@nick is a collector's Objekts tab, /@nick/grids their Grids tab
+// and /@nick/<member> a member's grid, all served by the internal /collection
+// routes. collect.<domain> and grid.<domain> only redirect there now
+// (retiredHostRedirect). An objekt.my account's own card is /u/@nick.
 //
 // This module must stay edge-safe (no Node APIs): it is imported by the
-// middleware, client components, and server code alike.
+// proxy, client components, and server code alike.
 
 // The old trade.<domain> section was retired with trades (plan 039);
 // src/proxy.ts bounces that host to /match on the root domain.
 export type SectionId = "collect" | "list" | "create";
 
 type SectionDef = {
-  sub: string;
+  /** The section's subdomain, or null when it is served on the root host. */
+  sub: string | null;
   // Internal base paths owned by this section. Order matters where one is a
   // prefix of another concern — keep longest/most-specific first.
   bases: string[];
 };
 
 const SECTIONS: Record<SectionId, SectionDef> = {
-  collect: { sub: "collect", bases: ["/collection"] },
+  // On the root host, at /@nick: see collectionExternalPath.
+  collect: { sub: null, bases: ["/collection"] },
   list: { sub: "list", bases: ["/list"] },
   create: { sub: "create", bases: ["/objekt-maker"] },
 };
@@ -39,6 +47,8 @@ const ROOT_ONLY_PREFIXES = [
   "/spin",
   "/sign-in",
   "/sign-up",
+  // An objekt.my account's card (/u/@nick).
+  "/u",
   // Device-authorization approval page. Must be root-only: it is the
   // verification_uri handed to other devices, so it needs one stable URL.
   "/device",
@@ -50,6 +60,18 @@ const ROOT_ONLY_PREFIXES = [
   // next.config.ts, which runs before this proxy.
   "/extension",
 ];
+
+// Collection routes that aren't a nickname.
+const COLLECT_FIXED_SEGMENTS = new Set(["by-wallet"]);
+
+// A collector's Grids tab is /@nick/grids; internally it is the overview
+// with ?view=progress (PROGRESS_VIEW in owned-objekt-params.ts).
+const GRIDS_SEGMENT = "grids";
+const VIEW_PARAM = "view";
+const PROGRESS_VIEW = "progress";
+
+// Hosts that served collections before they moved to the root host.
+const RETIRED_COLLECTION_SUBS = ["collect", "grid"] as const;
 
 export function rootDomain(): string | null {
   return process.env.NEXT_PUBLIC_ROOT_DOMAIN || null;
@@ -69,21 +91,23 @@ export function rootUrl(): string {
 }
 
 // Origin for a section host, taking protocol and port from NEXT_PUBLIC_APP_URL
-// (so http://lvh.me:3000 works for local subdomain testing).
+// (so http://lvh.me:3000 works for local subdomain testing). The root origin
+// for a section served on the root host.
 export function sectionOrigin(section: SectionId): string {
   const domain = rootDomain();
-  if (!domain) return rootUrl();
+  const sub = SECTIONS[section].sub;
+  if (!domain || sub === null) return rootUrl();
   const url = new URL(rootUrl());
-  url.hostname = `${SECTIONS[section].sub}.${domain}`;
+  url.hostname = `${sub}.${domain}`;
   return url.origin;
 }
 
 export function allOrigins(): string[] {
-  const origins = [new URL(rootUrl()).origin];
+  const origins = new Set([new URL(rootUrl()).origin]);
   if (subdomainsEnabled()) {
-    for (const section of SECTION_IDS) origins.push(sectionOrigin(section));
+    for (const section of SECTION_IDS) origins.add(sectionOrigin(section));
   }
-  return origins;
+  return [...origins];
 }
 
 // Returns the remainder of `path` after `base` when `base` matches on a
@@ -94,49 +118,53 @@ function matchBase(path: string, base: string): string | null {
   return null;
 }
 
+function bareHostname(hostname: string): string {
+  return hostname.toLowerCase().split(":")[0] ?? "";
+}
+
 export function sectionForHostname(
   hostname: string,
 ): SectionId | "root" | null {
   const domain = rootDomain();
   if (!domain) return null;
-  const host = hostname.toLowerCase().split(":")[0];
+  const host = bareHostname(hostname);
   if (host === domain || host === `www.${domain}`) return "root";
   for (const section of SECTION_IDS) {
-    if (host === `${SECTIONS[section].sub}.${domain}`) return section;
+    const sub = SECTIONS[section].sub;
+    if (sub !== null && host === `${sub}.${domain}`) return section;
   }
   return null;
 }
 
-// "/@nick" and its encoded form "/%40nick" → "nick", else null.
+// "/@nick" and its encoded form "/%40nick" → "nick" (with anything after it),
+// else null.
 function atSegment(path: string): string | null {
   if (path.startsWith("/@")) return path.slice(2);
   if (path.startsWith("/%40")) return path.slice(4);
   return null;
 }
 
-// Collection routes on the collect host that aren't a nickname.
-const COLLECT_FIXED_SEGMENTS = new Set(["by-wallet"]);
+/** Whether `path` is a collection page on the root host (/@nick...). */
+export function isCollectionPath(path: string): boolean {
+  return atSegment(path) !== null || matchBase(path, "/collection") !== null;
+}
 
-// `section` is the host being served. On the collect host "/@nick" is that
-// collector's grids, not their root-domain profile.
-export function isRootOnlyPath(path: string, section?: SectionId): boolean {
-  if (atSegment(path) !== null) return section !== "collect";
+export function isRootOnlyPath(path: string): boolean {
+  if (atSegment(path) !== null) return true;
   return ROOT_ONLY_PREFIXES.some((prefix) => matchBase(path, prefix) !== null);
 }
 
-// A collection link from before collect URLs took an "@"
-// (collect.<domain>/nick/member): the "/@nick/member" it moved to, or null
-// for paths that are already current or aren't a nickname.
-export function legacyCollectPath(path: string): string | null {
-  if (path === "/" || atSegment(path) !== null) return null;
-  const first = path.split("/")[1] ?? "";
-  if (!first || COLLECT_FIXED_SEGMENTS.has(first)) return null;
-  return `/@${path.slice(1)}`;
+// The part of a collection URL after /collection, as the root host shows it:
+// "" → "/collection", "/by-wallet/x" unchanged, "/nick/rest" → "/@nick/rest".
+function collectionExternalPath(rest: string): string {
+  const first = rest.split("/")[1] ?? "";
+  if (!first || COLLECT_FIXED_SEGMENTS.has(first)) return `/collection${rest}`;
+  return `/@${rest.slice(1)}`;
 }
 
 // Internal path → owning section + clean external path.
-// "/list/abc" → { list, "/abc" }; "/collection" → { collect, "/" };
-// "/collection/nick" → { collect, "/@nick" }, like a profile link.
+// "/list/abc" → { list, "/abc" }; "/objekt-maker" → { create, "/" };
+// "/collection/nick" → { collect, "/@nick" } (on the root host).
 // Returns null for root-owned paths.
 export function toExternalPath(
   internalPath: string,
@@ -145,14 +173,10 @@ export function toExternalPath(
     for (const base of SECTIONS[section].bases) {
       const rest = matchBase(internalPath, base);
       if (rest === null) continue;
-      if (rest === "") return { section, path: "/" };
       if (section === "collect") {
-        const first = rest.split("/")[1] ?? "";
-        if (first && !COLLECT_FIXED_SEGMENTS.has(first)) {
-          return { section, path: `/@${rest.slice(1)}` };
-        }
+        return { section, path: collectionExternalPath(rest) };
       }
-      return { section, path: rest };
+      return { section, path: rest === "" ? "/" : rest };
     }
   }
   return null;
@@ -164,9 +188,11 @@ export function toInternalPath(
   externalPath: string,
 ): string {
   const base = SECTIONS[section].bases[0];
+  if (section === "collect") {
+    const handle = atSegment(externalPath);
+    return handle === null ? externalPath : `${base}/${handle}`;
+  }
   if (externalPath === "/") return base;
-  const nick = section === "collect" ? atSegment(externalPath) : null;
-  if (nick !== null) return `${base}/${nick}`;
   return `${base}${externalPath}`;
 }
 
@@ -176,38 +202,174 @@ function splitHref(href: string): { path: string; suffix: string } {
   return { path: href.slice(0, i), suffix: href.slice(i) };
 }
 
+function splitSuffix(suffix: string): {
+  params: URLSearchParams;
+  hash: string;
+} {
+  const hashAt = suffix.indexOf("#");
+  const query = hashAt === -1 ? suffix : suffix.slice(0, hashAt);
+  return {
+    params: new URLSearchParams(query.startsWith("?") ? query.slice(1) : query),
+    hash: hashAt === -1 ? "" : suffix.slice(hashAt),
+  };
+}
+
+function withQuery(path: string, params: URLSearchParams, hash = ""): string {
+  const query = params.toString();
+  return `${path}${query ? `?${query}` : ""}${hash}`;
+}
+
+// Internal href (path plus any ?query#hash) → owning section and the href
+// its host serves. A collector's overview with ?view=progress is their Grids
+// tab, /@nick/grids.
+function toExternalHref(
+  internalHref: string,
+): { section: SectionId; href: string } | null {
+  const { path, suffix } = splitHref(internalHref);
+  const ext = toExternalPath(path);
+  if (!ext) return null;
+  const handle = ext.section === "collect" ? atSegment(ext.path) : null;
+  if (handle !== null && !handle.includes("/")) {
+    const { params, hash } = splitSuffix(suffix);
+    if (params.get(VIEW_PARAM) === PROGRESS_VIEW) {
+      params.delete(VIEW_PARAM);
+      return {
+        section: ext.section,
+        href: withQuery(`${ext.path}/${GRIDS_SEGMENT}`, params, hash),
+      };
+    }
+  }
+  return { section: ext.section, href: `${ext.path}${suffix}` };
+}
+
+/**
+ * How the root host serves a collection URL: the internal route that
+ * "/@nick..." is rewritten onto, or where an old-form collection URL
+ * (/collection/nick, /@nick?view=progress) now lives. Null for other paths.
+ */
+export function rootCollectionRoute(
+  path: string,
+  search: string,
+): { rewrite: string } | { redirect: string } | null {
+  const handle = atSegment(path);
+  if (handle !== null) {
+    const [nick = "", ...rest] = handle.split("/");
+    if (!nick) return null;
+    const params = new URLSearchParams(search);
+    if (rest.length === 0) {
+      // Old Grids links carried ?view=progress; the tab has a path now.
+      if (params.get(VIEW_PARAM) === PROGRESS_VIEW) {
+        params.delete(VIEW_PARAM);
+        return { redirect: withQuery(`/@${nick}/${GRIDS_SEGMENT}`, params) };
+      }
+      // Account cards once linked to /@0x... for a wallet with no
+      // nickname; the collection resolves a wallet at by-wallet.
+      if (/^0x[0-9a-f]{40}$/i.test(nick)) {
+        return { rewrite: `/collection/by-wallet/${nick}${search}` };
+      }
+    }
+    if (rest.length === 1 && rest[0] === GRIDS_SEGMENT) {
+      params.set(VIEW_PARAM, PROGRESS_VIEW);
+      return { rewrite: withQuery(`/collection/${nick}`, params) };
+    }
+    return { rewrite: `/collection/${handle}${search}` };
+  }
+
+  // /collection/nick and friends: the internal form, never linked any more.
+  const ext = toExternalHref(`${path}${search}`);
+  if (ext?.section === "collect" && ext.href !== `${path}${search}`) {
+    return { redirect: ext.href };
+  }
+  return null;
+}
+
+/**
+ * Where a page on a retired collection host now lives: collect.<domain>
+ * (collections) and grid.<domain> (whose overview was the Grids tab) both
+ * moved onto the root host. Null for any other host.
+ */
+export function retiredHostRedirect(
+  hostname: string,
+  path: string,
+  search: string,
+): string | null {
+  const domain = rootDomain();
+  if (!domain) return null;
+  const host = bareHostname(hostname);
+  const sub = RETIRED_COLLECTION_SUBS.find(
+    (retired) => host === `${retired}.${domain}`,
+  );
+  if (!sub) return null;
+
+  let internal: string;
+  const handle = atSegment(path);
+  if (path === "/") {
+    internal = "/collection";
+  } else if (handle !== null) {
+    internal = `/collection/${handle}`;
+  } else if (matchBase(path, "/by-wallet") !== null) {
+    internal = `/collection${path}`;
+  } else if (toExternalPath(path) !== null || isRootOnlyPath(path)) {
+    // Another section's internal path, or a root page.
+    internal = path;
+  } else {
+    // collect.<domain>/nick/member: links from before collections took an @.
+    internal = `/collection${path}`;
+  }
+
+  // grid.<domain>/@nick showed that collector's grids: the Grids tab.
+  const params = new URLSearchParams(search);
+  const rest = matchBase(internal, "/collection") ?? "";
+  const segments = rest.split("/").slice(1);
+  if (
+    sub === "grid" &&
+    segments.length === 1 &&
+    !COLLECT_FIXED_SEGMENTS.has(segments[0] ?? "")
+  ) {
+    params.set(VIEW_PARAM, PROGRESS_VIEW);
+  }
+  return sectionAbsoluteUrl(withQuery(internal, params));
+}
+
 // The one link helper components use. Call sites always write the INTERNAL
 // path form ("/list/abc", "/collection/nick"); this emits the right shape:
-//  - subdomains disabled → the internal path, unchanged (today's behavior)
-//  - path owned by `currentSection` → clean relative path ("/new") so
-//    intra-section navigation stays a soft client-side nav
-//  - path owned by another section → absolute URL on that section's host
+//  - a collection path → its root-host form ("/@nick", "/@nick/grids"), in
+//    every mode
+//  - subdomains disabled → any other internal path, unchanged
+//  - path owned by the host being rendered → clean relative path ("/new") so
+//    navigation stays a soft client-side nav
+//  - path owned by another host → absolute URL on that host
 //  - root-owned path → relative on the root host; absolute root URL when
 //    `currentSection` says we're rendering on a section host
 // Never derive `currentSection` from `window` in rendered hrefs — pass it
 // explicitly (from a section directory, or from the layout's host-derived
-// prop), so SSR and client render identically.
+// prop), so SSR and client render identically. "collect" means a collection
+// page, which is on the root host.
 export function sectionHref(
   internalHref: string,
   opts?: { currentSection?: SectionId },
 ): string {
-  if (!subdomainsEnabled()) return internalHref;
-  const { path, suffix } = splitHref(internalHref);
-  const ext = toExternalPath(path);
-  if (!ext) {
-    if (opts?.currentSection) return `${rootUrl()}${path}${suffix}`;
-    return internalHref;
+  const ext = toExternalHref(internalHref);
+  if (!subdomainsEnabled()) {
+    return ext?.section === "collect" ? ext.href : internalHref;
   }
-  if (opts?.currentSection === ext.section) return `${ext.path}${suffix}`;
-  return `${sectionOrigin(ext.section)}${ext.path}${suffix}`;
+  const here = hostOf(opts?.currentSection);
+  if (!ext) return here ? `${rootUrl()}${internalHref}` : internalHref;
+  if (hostOf(ext.section) === here) return ext.href;
+  return `${sectionOrigin(ext.section)}${ext.href}`;
+}
+
+// The subdomain section a page renders on, or null for the root host.
+function hostOf(section: SectionId | undefined): SectionId | null {
+  if (!section || SECTIONS[section].sub === null) return null;
+  return section;
 }
 
 // Absolute URL for server-generated links (Discord DMs, OG tags, canonicals).
 export function sectionAbsoluteUrl(internalHref: string): string {
-  const { path, suffix } = splitHref(internalHref);
-  if (subdomainsEnabled()) {
-    const ext = toExternalPath(path);
-    if (ext) return `${sectionOrigin(ext.section)}${ext.path}${suffix}`;
+  const ext = toExternalHref(internalHref);
+  if (ext && (subdomainsEnabled() || ext.section === "collect")) {
+    return `${sectionOrigin(ext.section)}${ext.href}`;
   }
-  return `${rootUrl()}${path}${suffix}`;
+  return `${rootUrl()}${internalHref}`;
 }

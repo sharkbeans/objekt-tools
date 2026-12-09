@@ -35,7 +35,7 @@ export function isWalletAddress(value: string): boolean {
  *
  * `redirect` means the caller is at a non-canonical URL (an address for an
  * account that has a nickname, or a nickname the account has since renamed
- * away from) and should send the visitor to `/@{nickname}`.
+ * away from) and should send the visitor to `/u/@{nickname}`.
  *
  * `refresh` revalidates the cached nickname against the live Cosmo API. The
  * API route wants that; generateMetadata and the OG route do not, since a

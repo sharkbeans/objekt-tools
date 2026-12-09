@@ -1,14 +1,19 @@
-import { and, count, eq, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { indexer } from "@/lib/db/indexer";
 import { collections, objekts } from "@/lib/db/indexer-schema";
 import { isIndexerBypassed, markIndexerFailed } from "@/lib/indexer-fallback";
 import { buildInventoryConditions } from "@/lib/indexer-owned-objekts";
-import type {
-  OwnedObjekt,
-  OwnedObjektQuery,
-  OwnedObjektSummary,
-  OwnedSort,
-  TransferableFilter,
+import {
+  OWNED_CHUNK_SIZE,
+  OWNED_COPY_SERIAL_ESTIMATED,
+  OWNED_COPY_TRANSFERABLE,
+  type OwnedCollectionInfo,
+  type OwnedCopy,
+  type OwnedObjekt,
+  type OwnedObjektQuery,
+  type OwnedObjektSummary,
+  type OwnedSort,
+  type TransferableFilter,
 } from "@/lib/owned-objekt-params";
 import { createServerCache } from "@/lib/server-cache";
 
@@ -84,6 +89,104 @@ export function getOwnedObjektCount(
     PAGE_TTL_MS,
     () => countOwnedObjekts(address, query),
   );
+}
+
+export type OwnedObjektChunk = {
+  collections: OwnedCollectionInfo[];
+  copies: OwnedCopy[];
+  nextCursor: string | null;
+};
+
+/**
+ * The next OWNED_CHUNK_SIZE objekts a wallet owns, newest first, after the
+ * objekt id `cursor` (from the start when null). Not cached: a chunk is
+ * megabytes, and the browser keeps the wallet once it has it.
+ *
+ * Copies are read bare and their collections once each in a second query,
+ * so a collection held 500 times is sent once.
+ */
+export function getOwnedObjektChunk(
+  address: string,
+  cursor: string | null,
+): Promise<OwnedObjektChunk> {
+  return readIndexer("owned objekt chunk", async () => {
+    const conditions: SQL[] = [eq(objekts.owner, address)];
+    if (cursor !== null) {
+      // Token ids count up, so (length, text) orders them as numbers.
+      conditions.push(
+        sql`(length(${objekts.id}), ${objekts.id}) < (length(${cursor}::text), ${cursor}::text)`,
+      );
+    }
+    const rows = await indexer
+      .select({
+        id: objekts.id,
+        collectionUuid: objekts.collectionId,
+        serial: objekts.serial,
+        serialEstimated: objekts.serialEstimated,
+        transferable: objekts.transferable,
+      })
+      .from(objekts)
+      .where(and(...conditions))
+      .orderBy(sql`length(${objekts.id}) desc`, sql`${objekts.id} desc`)
+      .limit(OWNED_CHUNK_SIZE + 1);
+
+    const hasMore = rows.length > OWNED_CHUNK_SIZE;
+    const chunk = hasMore ? rows.slice(0, OWNED_CHUNK_SIZE) : rows;
+    const nextCursor = hasMore ? (chunk.at(-1)?.id ?? null) : null;
+
+    const uuids = [
+      ...new Set(
+        chunk.flatMap((row) =>
+          row.collectionUuid ? [row.collectionUuid] : [],
+        ),
+      ),
+    ];
+    const collectionRows = uuids.length
+      ? await indexer
+          .select({
+            uuid: collections.id,
+            collectionId: collections.collectionId,
+            artist: collections.artist,
+            member: collections.member,
+            season: collections.season,
+            collectionNo: collections.collectionNo,
+            class: collections.class,
+            onOffline: collections.onOffline,
+            thumbnailImage: collections.thumbnailImage,
+            frontImage: collections.frontImage,
+            backImage: collections.backImage,
+            accentColor: collections.accentColor,
+          })
+          .from(collections)
+          .where(inArray(collections.id, uuids))
+      : [];
+
+    const indexOf = new Map<string, number>();
+    const infos: OwnedCollectionInfo[] = collectionRows.map(
+      ({ uuid, ...info }, index) => {
+        indexOf.set(uuid, index);
+        return info;
+      },
+    );
+    // An objekt whose collection the indexer doesn't have yet is left out,
+    // as the paged list's join leaves it out.
+    const copies: OwnedCopy[] = [];
+    for (const row of chunk) {
+      const index = row.collectionUuid
+        ? indexOf.get(row.collectionUuid)
+        : undefined;
+      if (index === undefined) continue;
+      copies.push([
+        row.id,
+        index,
+        row.serial,
+        (row.transferable ? OWNED_COPY_TRANSFERABLE : 0) |
+          (row.serialEstimated ? OWNED_COPY_SERIAL_ESTIMATED : 0),
+      ]);
+    }
+
+    return { collections: infos, copies, nextCursor };
+  });
 }
 
 function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {

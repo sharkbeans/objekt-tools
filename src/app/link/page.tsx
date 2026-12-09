@@ -243,7 +243,7 @@ export default function LinkCosmoPage() {
 
   function handleFinish() {
     if (!returnTo) {
-      router.push(`/@${encodeURIComponent(linkedAs)}`);
+      router.push(`/u/@${encodeURIComponent(linkedAs)}`);
       return;
     }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { SectionId } from "@/lib/sections";
+import { isCollectionPath, type SectionId } from "@/lib/sections";
 
 function getDisclaimerText(
   pathname: string | null,
@@ -35,7 +35,7 @@ function getDisclaimerText(
     return "Fan-made HAVE/WANT poster tool · not affiliated with or endorsed by MODHAUS or COSMO · no real objekts are distributed";
   }
 
-  if (currentSection === "collect" || pathname.startsWith("/collection")) {
+  if (isCollectionPath(pathname)) {
     return "Fan-made collection tracking tool · not affiliated with or endorsed by MODHAUS or COSMO";
   }
 

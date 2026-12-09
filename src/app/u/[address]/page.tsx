@@ -21,9 +21,9 @@ export async function generateMetadata({
     return { title: "Page not found | objekt.my" };
   }
 
-  // Profiles are root-only paths (see ROOT_ONLY_PREFIXES), so these URLs are
+  // Account cards are root-only paths (see ROOT_ONLY_PREFIXES), so these URLs are
   // always on the root host — no section resolution needed.
-  const canonical = `${rootUrl()}/@${encodeURIComponent(identifier)}`;
+  const canonical = `${rootUrl()}/u/@${encodeURIComponent(identifier)}`;
   const card = await loadProfileCard(identifier);
   const displayName = card?.nickname ?? identifier;
 
@@ -34,7 +34,7 @@ export async function generateMetadata({
   // trade-stats layout it used to carry, dropped in plan 039).
   const version = card?.linked ? "linked-2" : "0";
   const ogImage = {
-    url: `${rootUrl()}/@${encodeURIComponent(identifier)}/og?v=${version}`,
+    url: `${rootUrl()}/u/@${encodeURIComponent(identifier)}/og?v=${version}`,
     width: 1200,
     height: 630,
     type: "image/png",

@@ -183,16 +183,6 @@ export async function sitemapEntriesForSection(
   return entries;
 }
 
-/** Profiles live on the root host only (see ROOT_ONLY_PREFIXES). */
-export async function profileSitemapEntries(): Promise<SitemapEntry[]> {
-  const collectors = await listedCollectors();
-  return collectors.map((collector) => ({
-    path: `/@${encodeURIComponent(collector.nickname)}`,
-    changeFrequency: "daily" as const,
-    priority: 0.7,
-  }));
-}
-
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

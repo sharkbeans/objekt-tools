@@ -8,7 +8,7 @@ import {
   toPublicProgressMemberCatalog,
 } from "@/lib/progress/member-catalog";
 import { decodeRouteParam } from "@/lib/route-params";
-import { sectionAbsoluteUrl } from "@/lib/sections";
+import { sectionAbsoluteUrl, sectionHref } from "@/lib/sections";
 
 export async function generateMetadata({
   params,
@@ -114,7 +114,10 @@ export default async function MemberDexPage({
     }
     const qs = query.toString();
     redirect(
-      `/collection/${encodeURIComponent(canonicalNickname)}/${encodeURIComponent(canonicalMember)}${qs ? `?${qs}` : ""}`,
+      sectionHref(
+        `/collection/${encodeURIComponent(canonicalNickname)}/${encodeURIComponent(canonicalMember)}${qs ? `?${qs}` : ""}`,
+        { currentSection: "collect" },
+      ),
     );
   }
 
