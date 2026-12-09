@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { InfoIcon, Loader2Icon, RotateCwIcon } from "lucide-react";
+import { Loader2Icon, RotateCwIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
@@ -301,11 +301,7 @@ export function OwnedObjektsContent({
           )}
 
           {data.summary.total === 0 ? (
-            <EmptyMessage title={`${nickname} owns no objekts on Base yet`}>
-              COSMO moved every objekt to new Base wallets in December 2026, and
-              some Abstract objekts weren&apos;t reminted. Only objekts in this
-              account&apos;s Base wallet are listed.
-            </EmptyMessage>
+            <EmptyMessage title={`${nickname} owns no objekts`} />
           ) : data.results.length === 0 ? (
             <EmptyMessage title="No objekts match these filters">
               <Button
@@ -372,49 +368,35 @@ function OwnedObjektsSummary({
   const n = (value: number) => value.toLocaleString();
 
   return (
-    <div className="space-y-1">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span>
-          <span className="font-semibold">{n(summary.total)}</span> objekts
-        </span>
-        <span className="text-muted-foreground">·</span>
-        <span>
-          <span className="font-semibold">{n(summary.transferable)}</span>{" "}
-          transferable
-        </span>
-        <span className="text-muted-foreground">·</span>
-        <span>
-          <span className="font-semibold">{n(summary.collections)}</span>{" "}
-          collections
-        </span>
-        {filtersActive && (
-          <>
-            <span className="text-muted-foreground">·</span>
-            <span className="text-muted-foreground">
-              {n(response.filteredTotal)} match
-            </span>
-          </>
-        )}
-        {updating && (
-          <Loader2Icon
-            className="h-3.5 w-3.5 animate-spin text-muted-foreground"
-            aria-label="Updating"
-          />
-        )}
-      </p>
-      <p className="flex gap-1.5 text-xs text-muted-foreground">
-        <InfoIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>
-          Only objekts in this account&apos;s Base wallet are listed. Some
-          Abstract objekts weren&apos;t reminted, and transferable status can
-          lag for a few days after the move. Newest means newest minted: we
-          don&apos;t have received dates, so a traded objekt sorts by when it
-          was minted.
-          {summary.estimatedSerials > 0 &&
-            ` A ~ before a serial means it's estimated (${n(summary.estimatedSerials)} here).`}
-        </span>
-      </p>
-    </div>
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span>
+        <span className="font-semibold">{n(summary.total)}</span> objekts
+      </span>
+      <span className="text-muted-foreground">·</span>
+      <span>
+        <span className="font-semibold">{n(summary.transferable)}</span>{" "}
+        transferable
+      </span>
+      <span className="text-muted-foreground">·</span>
+      <span>
+        <span className="font-semibold">{n(summary.collections)}</span>{" "}
+        collections
+      </span>
+      {filtersActive && (
+        <>
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">
+            {n(response.filteredTotal)} match
+          </span>
+        </>
+      )}
+      {updating && (
+        <Loader2Icon
+          className="h-3.5 w-3.5 animate-spin text-muted-foreground"
+          aria-label="Updating"
+        />
+      )}
+    </p>
   );
 }
 
@@ -477,14 +459,16 @@ function EmptyMessage({
   children,
 }: {
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="space-y-3 py-12 text-center">
       <p className="font-semibold">{title}</p>
-      <div className="mx-auto max-w-md text-sm text-muted-foreground">
-        {children}
-      </div>
+      {children && (
+        <div className="mx-auto max-w-md text-sm text-muted-foreground">
+          {children}
+        </div>
+      )}
     </div>
   );
 }

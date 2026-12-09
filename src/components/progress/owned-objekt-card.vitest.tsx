@@ -89,7 +89,18 @@ describe("OwnedObjektDialog", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("explains an unknown serial", () => {
+  it("shows an estimated serial on its own, without an explanation", () => {
+    render(
+      <OwnedObjektDialog
+        objekt={objekt({ serial: 1313, serialEstimated: true })}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("~#01313")).toBeInTheDocument();
+    expect(screen.queryByText(/isn't known/)).not.toBeInTheDocument();
+  });
+
+  it("shows an unknown serial as unknown", () => {
     render(
       <OwnedObjektDialog
         objekt={objekt({ serial: 0, serialEstimated: true })}
@@ -97,8 +108,5 @@ describe("OwnedObjektDialog", () => {
       />,
     );
     expect(screen.getByText("Serial unknown")).toBeInTheDocument();
-    expect(
-      screen.getByText("COSMO's serial for this objekt isn't known."),
-    ).toBeInTheDocument();
   });
 });

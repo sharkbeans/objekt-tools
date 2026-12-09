@@ -12,7 +12,9 @@ import type {
 } from "@/lib/owned-objekt-params";
 import { createServerCache } from "@/lib/server-cache";
 
-// Every objekt a wallet owns, read straight from our Base indexer.
+// Every objekt a wallet owns, read from our Base indexer (or the secondary
+// indexer while ours is down, where serial_estimated is derived from a 0
+// serial; see indexer-failover.ts).
 //
 // Unlike the reads in indexer-owned-objekts.ts this has no objekt.top
 // fallback: that API is down too, and it knows nothing of estimated serials.
@@ -92,7 +94,6 @@ function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {
         total: count(),
         transferable: sql<number>`count(*) filter (where ${objekts.transferable})`,
         collections: sql<number>`count(distinct ${objekts.collectionId})`,
-        estimatedSerials: sql<number>`count(*) filter (where ${objekts.serialEstimated})`,
       })
       .from(objekts)
       .where(eq(objekts.owner, address));
@@ -101,7 +102,6 @@ function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {
       total: Number(row?.total ?? 0),
       transferable: Number(row?.transferable ?? 0),
       collections: Number(row?.collections ?? 0),
-      estimatedSerials: Number(row?.estimatedSerials ?? 0),
     };
   });
 }

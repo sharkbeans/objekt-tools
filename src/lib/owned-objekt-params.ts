@@ -81,7 +81,6 @@ export type OwnedObjektSummary = {
   total: number;
   transferable: number;
   collections: number;
-  estimatedSerials: number;
 };
 
 export type OwnedObjektPageResponse = {

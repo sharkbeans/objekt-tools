@@ -1,4 +1,4 @@
-import { indexerPool } from "@/lib/db/indexer";
+import { primaryIndexerPool } from "@/lib/db/indexer";
 import { ZERO_ADDRESS } from "@/lib/indexer-constants";
 import { withIndexerFallback } from "@/lib/indexer-fallback";
 import { fetchMintTransfers } from "@/lib/objekt-top-api";
@@ -13,8 +13,10 @@ type GridMintCountRow = {
  * How many times `address` has been minted each of `member`'s grid reward
  * SCOs — the stand-in for "how many times this grid was redeemed", keyed by
  * public collectionId. A completed grid mints a Special reward from the zero
- * address. Reads the remote indexer's `transfer` table (the mirror has none),
- * cached per wallet and member for ten minutes.
+ * address. Reads our own indexer's `transfer` table (the mirror has none),
+ * never the secondary indexer: only ours has pre-migration grids under Base
+ * wallets (see primaryIndexerPool). Cached per wallet and member for ten
+ * minutes.
  */
 export async function getGridMintCounts(
   address: string,
@@ -27,7 +29,7 @@ export async function getGridMintCounts(
       withIndexerFallback(
         "grid mints",
         async () => {
-          const result = await indexerPool.query<GridMintCountRow>(
+          const result = await primaryIndexerPool.query<GridMintCountRow>(
             `
           select
             c.collection_id,

@@ -56,11 +56,6 @@ export function OwnedObjektCard({
             "absolute top-1 left-1 rounded bg-black/60 px-1 font-mono text-[9px] text-white",
             shimmer,
           )}
-          title={
-            objekt.serialEstimated
-              ? "Estimated serial: COSMO's real serial isn't known yet"
-              : undefined
-          }
         >
           {serialLabel}
         </span>
@@ -134,13 +129,6 @@ export function OwnedObjektDialog({ objekt, onOpenChange }: DialogProps) {
                 <dt className="text-muted-foreground">Serial</dt>
                 <dd className="font-medium tabular-nums">
                   {formatOwnedSerial(o.serial, o.serialEstimated)}
-                  {o.serialEstimated && (
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      {o.serial > 0
-                        ? "Estimated. COSMO's real serial for this objekt isn't known yet."
-                        : "COSMO's serial for this objekt isn't known."}
-                    </span>
-                  )}
                 </dd>
 
                 <dt className="text-muted-foreground">Transferable</dt>
