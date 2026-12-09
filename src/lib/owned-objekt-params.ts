@@ -94,6 +94,64 @@ export type OwnedObjektPageResponse = {
   results: OwnedObjekt[];
 };
 
+// The whole wallet, for filtering and sorting in the browser: read in chunks
+// of this many objekts, newest first, each chunk picking up after the last
+// objekt id of the one before.
+export const OWNED_CHUNK_SIZE = 20_000;
+
+/** What every copy of one collection shares. */
+export type OwnedCollectionInfo = Omit<
+  OwnedObjekt,
+  "objektId" | "serial" | "serialEstimated" | "transferable"
+>;
+
+/**
+ * One objekt in a chunk: its id, the index of its collection in the chunk's
+ * `collections`, its serial, and OWNED_COPY_* flags. Tuples rather than
+ * objects keep a 100k-objekt wallet a few MB smaller.
+ */
+export type OwnedCopy = [
+  objektId: string,
+  collection: number,
+  serial: number,
+  flags: number,
+];
+export const OWNED_COPY_TRANSFERABLE = 1;
+export const OWNED_COPY_SERIAL_ESTIMATED = 2;
+
+export type OwnedObjektChunkResponse = {
+  address: string;
+  /** Whole-wallet counts, on the first chunk only. */
+  summary: OwnedObjektSummary | null;
+  /** Pass back as `cursor` for the next chunk; null after the last. */
+  nextCursor: string | null;
+  collections: OwnedCollectionInfo[];
+  copies: OwnedCopy[];
+};
+
+/** A chunk cursor is an objekt id: a decimal token id. */
+export function parseOwnedCursor(value: string | null): string | null {
+  return value && /^\d{1,80}$/.test(value) ? value : null;
+}
+
+export function decodeOwnedChunk(
+  chunk: OwnedObjektChunkResponse,
+): OwnedObjekt[] {
+  const list: OwnedObjekt[] = [];
+  for (const [objektId, index, serial, flags] of chunk.copies) {
+    const collection = chunk.collections[index];
+    if (!collection) continue;
+    list.push({
+      ...collection,
+      objektId,
+      serial,
+      serialEstimated: (flags & OWNED_COPY_SERIAL_ESTIMATED) !== 0,
+      transferable: (flags & OWNED_COPY_TRANSFERABLE) !== 0,
+    });
+  }
+  return list;
+}
+
 export type OwnedObjektErrorCode =
   | "bad_request"
   | "not_found"

@@ -1,16 +1,21 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { InfoIcon, Loader2Icon, RotateCwIcon } from "lucide-react";
+import { type InfiniteData, useInfiniteQuery } from "@tanstack/react-query";
+import { Loader2Icon, RotateCwIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   defaultFilters,
   ObjektFilterBar,
   type ObjektFilterState,
 } from "@/components/objekt/objekt-filter-bar";
 import { PerRowDropdown } from "@/components/objekt/per-row-dropdown";
-import { TradePagination } from "@/components/objekt/trade-pagination";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,30 +25,42 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePerRow } from "@/hooks/use-per-row";
+import type { InventoryFilters } from "@/lib/inventory-filter-match";
 import {
   DEFAULT_OWNED_SORT,
+  decodeOwnedChunk,
+  OWNED_DEFAULT_LIMIT,
   OWNED_SORT_LABELS,
   OWNED_SORTS,
   type OwnedObjekt,
+  type OwnedObjektChunkResponse,
   type OwnedObjektErrorCode,
-  type OwnedObjektPageResponse,
-  type OwnedObjektQuery,
+  type OwnedObjektSummary,
   type OwnedSort,
   objektsTabUrlSearch,
   ownedObjektSearchParams,
   parseOwnedObjektParams,
   type TransferableFilter,
 } from "@/lib/owned-objekt-params";
+import { filterOwnedObjekts, sortOwnedObjekts } from "@/lib/owned-objekt-view";
 import { cn } from "@/lib/utils";
-import { OwnedObjektCard, OwnedObjektDialog } from "./owned-objekt-card";
+import { OwnedObjektDialog } from "./owned-objekt-card";
+import { OwnedObjektVirtualGrid } from "./owned-objekt-virtual-grid";
 
-const SEARCH_DEBOUNCE_MS = 350;
+// The whole wallet is read once, in chunks of up to 20,000 objekts, and every
+// filter and sort after that runs in the browser: no request per change, and
+// a filter always sees every objekt. Only the rows on screen are drawn.
+
+// Only for the URL: filtering itself follows every keystroke.
+const URL_DEBOUNCE_MS = 350;
 
 const TRANSFERABLE_OPTIONS: { value: TransferableFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "yes", label: "Transferable" },
   { value: "no", label: "Not transferable" },
 ];
+
+type OwnedChunks = InfiniteData<OwnedObjektChunkResponse, string | null>;
 
 class OwnedObjektsError extends Error {
   constructor(
@@ -70,6 +87,20 @@ export function filtersFromOwnedObjektUrl(
     season: filters.season ?? [],
     class: filters.class ?? [],
     on_offline: filters.onOffline ?? [],
+  };
+}
+
+function inventoryFilters(
+  filters: ObjektFilterState,
+  query: string,
+): InventoryFilters {
+  return {
+    query,
+    artist: filters.artist,
+    member: filters.member,
+    season: filters.season,
+    class: filters.class,
+    onOffline: filters.on_offline,
   };
 }
 
@@ -100,100 +131,89 @@ export function OwnedObjektsContent({
   const [sort, setSort] = useState<OwnedSort>(
     initial.ok ? initial.value.sort : DEFAULT_OWNED_SORT,
   );
-  const [page, setPage] = useState(initial.ok ? initial.value.page : 1);
   const [open, setOpen] = useState<OwnedObjekt | null>(null);
   // Shared with the other objekt grids; saved separately for mobile and
   // desktop.
   const { perRow, setPerRow, gridStyle } = usePerRow();
 
-  // Typing in search shouldn't send a request per keystroke.
-  const [search, setSearch] = useState(filters.search);
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setSearch(filters.search),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [filters.search]);
-
-  const query = useMemo<OwnedObjektQuery>(
-    () => ({
-      filters: {
-        query: search,
-        artist: filters.artist,
-        member: filters.member,
-        season: filters.season,
-        class: filters.class,
-        onOffline: filters.on_offline,
-      },
-      transferable,
-      sort,
-      page,
-      limit: 60,
-    }),
-    [search, filters, transferable, sort, page],
-  );
-  const queryString = ownedObjektSearchParams(query).toString();
-
   // Keep the URL shareable: whatever isn't a default goes in the query.
   // This runs when the tab's own query changes, never because the URL did:
   // the tab stays mounted for a render after switching to Progress, and
   // answering that URL change would write Objekts straight back.
+  const [urlSearch, setUrlSearch] = useState(filters.search);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setUrlSearch(filters.search),
+      URL_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [filters.search]);
+  const queryString = ownedObjektSearchParams({
+    filters: inventoryFilters(filters, urlSearch),
+    transferable,
+    sort,
+    page: 1,
+    limit: OWNED_DEFAULT_LIMIT,
+  }).toString();
   useEffect(() => {
     const next = objektsTabUrlSearch(window.location.search, queryString);
     if (next === null) return;
     router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
   }, [queryString, pathname, router]);
 
-  const result = useQuery<OwnedObjektPageResponse, OwnedObjektsError>({
-    queryKey: ["owned-objekts", nickname, queryString],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(
-        `/api/objekts/by-nickname/${encodeURIComponent(nickname)}/owned${queryString ? `?${queryString}` : ""}`,
-        { signal },
-      );
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          code?: OwnedObjektErrorCode;
-        };
-        throw new OwnedObjektsError(
-          body.error ?? "Failed to load objekts",
-          res.status,
-          body.code ?? null,
-        );
-      }
-      return res.json();
-    },
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
+  const result = useInfiniteQuery<
+    OwnedObjektChunkResponse,
+    OwnedObjektsError,
+    OwnedChunks,
+    readonly unknown[],
+    string | null
+  >({
+    queryKey: ["owned-objekts-all", nickname],
+    queryFn: ({ pageParam, signal }) =>
+      fetchOwnedObjektChunk(nickname, pageParam, signal),
+    initialPageParam: null,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    staleTime: 5 * 60_000,
     retry: false,
   });
 
-  const data = result.data;
-  const totalPages = data
-    ? Math.max(1, Math.ceil(data.filteredTotal / data.limit))
-    : 1;
-
-  // A filter change can leave the page past the end; go back to the last one.
+  // Every chunk, one after another; an error waits for Retry.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = result;
   useEffect(() => {
-    if (data && !result.isPlaceholderData && page > totalPages) {
-      setPage(totalPages);
+    if (hasNextPage && !isFetching && !isError) {
+      void fetchNextPage({ cancelRefetch: false });
     }
-  }, [data, result.isPlaceholderData, page, totalPages]);
+  }, [hasNextPage, isFetching, isError, fetchNextPage]);
 
-  function changeFilters(next: ObjektFilterState) {
-    onFiltersChange(next);
-    setPage(1);
-  }
+  const chunks = result.data?.pages;
+  const summary = chunks?.[0]?.summary ?? null;
+  // Chunks follow each other by objekt id, so none repeats another's.
+  const all = useMemo(() => (chunks ?? []).flatMap(decodedChunk), [chunks]);
+  const loadingMore = hasNextPage || result.isFetchingNextPage;
 
-  function changePage(next: number) {
-    setPage(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  // Filtering 100k objekts takes a moment: the controls answer first, and
+  // the grid catches up.
+  const view = useMemo(
+    () => ({
+      filters: inventoryFilters(filters, filters.search),
+      transferable,
+      sort,
+    }),
+    [filters, transferable, sort],
+  );
+  const shown = useDeferredValue(view);
+  const sorted = useMemo(
+    () => sortOwnedObjekts(all, shown.sort),
+    [all, shown.sort],
+  );
+  const visible = useMemo(
+    () => filterOwnedObjekts(sorted, shown.filters, shown.transferable),
+    [sorted, shown.filters, shown.transferable],
+  );
+  const catchingUp = shown !== view;
 
   const filtersActive =
-    Boolean(filters.search) ||
+    Boolean(filters.search.trim()) ||
     filters.artist.length > 0 ||
     filters.member.length > 0 ||
     filters.season.length > 0 ||
@@ -205,7 +225,7 @@ export function OwnedObjektsContent({
     <div className="space-y-4">
       <ObjektFilterBar
         filters={filters}
-        onChange={changeFilters}
+        onChange={onFiltersChange}
         showSort={false}
         showFilterMode={false}
         searchPlaceholder="Search: jw a201z, sy divine, !dco #1-100…"
@@ -224,10 +244,7 @@ export function OwnedObjektsContent({
               type="button"
               role="radio"
               aria-checked={transferable === option.value}
-              onClick={() => {
-                setTransferable(option.value);
-                setPage(1);
-              }}
+              onClick={() => setTransferable(option.value)}
               className={cn(
                 "rounded px-2.5 py-1 text-xs font-medium transition-colors",
                 transferable === option.value
@@ -250,10 +267,7 @@ export function OwnedObjektsContent({
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup
                 value={sort}
-                onValueChange={(value) => {
-                  setSort(value as OwnedSort);
-                  setPage(1);
-                }}
+                onValueChange={(value) => setSort(value as OwnedSort)}
               >
                 {OWNED_SORTS.map((value) => (
                   <DropdownMenuRadioItem key={value} value={value}>
@@ -271,48 +285,55 @@ export function OwnedObjektsContent({
         </div>
       </div>
 
-      {result.error && !data ? (
+      {result.error && !result.data ? (
         <OwnedObjektsErrorState
           error={result.error}
           retrying={result.isFetching}
           onRetry={() => result.refetch()}
         />
-      ) : !data ? (
+      ) : !result.data || !summary ? (
         <OwnedObjektsSkeleton gridStyle={gridStyle} />
       ) : (
         <div className="space-y-4">
           <OwnedObjektsSummary
-            response={data}
-            filtersActive={filtersActive}
-            updating={result.isFetching}
+            summary={summary}
+            loaded={all.length}
+            loadingMore={loadingMore && !result.isFetchNextPageError}
+            matches={filtersActive ? visible.length : null}
+            updating={catchingUp || (result.isFetching && !loadingMore)}
           />
 
           {result.error && (
             <p className="text-sm text-amber-600 dark:text-amber-400">
-              Couldn&apos;t refresh: {result.error.message}{" "}
+              {result.isFetchNextPageError
+                ? `Couldn't load the rest of the collection: ${result.error.message}`
+                : `Couldn't refresh: ${result.error.message}`}{" "}
               <button
                 type="button"
                 className="underline underline-offset-2"
-                onClick={() => result.refetch()}
+                onClick={() =>
+                  result.isFetchNextPageError
+                    ? void fetchNextPage()
+                    : void result.refetch()
+                }
               >
                 Retry
               </button>
             </p>
           )}
 
-          {data.summary.total === 0 ? (
-            <EmptyMessage title={`${nickname} owns no objekts on Base yet`}>
-              COSMO moved every objekt to new Base wallets in December 2026, and
-              some Abstract objekts weren&apos;t reminted. Only objekts in this
-              account&apos;s Base wallet are listed.
-            </EmptyMessage>
-          ) : data.results.length === 0 ? (
+          {summary.total === 0 ? (
+            <EmptyMessage title={`${nickname} owns no objekts`} />
+          ) : visible.length === 0 && !catchingUp ? (
             <EmptyMessage title="No objekts match these filters">
+              {loadingMore && (
+                <p>The rest of the collection is still loading.</p>
+              )}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  changeFilters(defaultFilters);
+                  onFiltersChange(defaultFilters);
                   setTransferable("all");
                 }}
               >
@@ -320,32 +341,14 @@ export function OwnedObjektsContent({
               </Button>
             </EmptyMessage>
           ) : (
-            <div
-              className={cn(
-                "grid gap-1 transition-opacity sm:gap-2",
-                result.isPlaceholderData && "opacity-60",
-              )}
-              style={gridStyle}
-            >
-              {data.results.map((objekt, index) => (
-                <OwnedObjektCard
-                  key={objekt.objektId}
-                  objekt={objekt}
-                  priority={index < perRow * 2}
-                  onOpen={setOpen}
-                />
-              ))}
-            </div>
+            <OwnedObjektVirtualGrid
+              objekts={visible}
+              perRow={perRow}
+              gridStyle={gridStyle}
+              onOpen={setOpen}
+              className={cn("transition-opacity", catchingUp && "opacity-60")}
+            />
           )}
-
-          <TradePagination
-            page={data.page}
-            totalPages={totalPages}
-            total={data.filteredTotal}
-            limit={data.limit}
-            onPageChange={changePage}
-            itemLabel="objekts"
-          />
         </div>
       )}
 
@@ -359,62 +362,97 @@ export function OwnedObjektsContent({
   );
 }
 
+// A chunk is decoded once, not again each time another one arrives.
+const decodedChunks = new WeakMap<OwnedObjektChunkResponse, OwnedObjekt[]>();
+
+function decodedChunk(chunk: OwnedObjektChunkResponse): OwnedObjekt[] {
+  let decoded = decodedChunks.get(chunk);
+  if (!decoded) {
+    decoded = decodeOwnedChunk(chunk);
+    decodedChunks.set(chunk, decoded);
+  }
+  return decoded;
+}
+
+async function fetchOwnedObjektChunk(
+  nickname: string,
+  cursor: string | null,
+  signal: AbortSignal,
+): Promise<OwnedObjektChunkResponse> {
+  const res = await fetch(
+    `/api/objekts/by-nickname/${encodeURIComponent(nickname)}/owned/all${cursor ? `?cursor=${cursor}` : ""}`,
+    { signal },
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      code?: OwnedObjektErrorCode;
+    };
+    throw new OwnedObjektsError(
+      body.error ?? "Failed to load objekts",
+      res.status,
+      body.code ?? null,
+    );
+  }
+  return res.json();
+}
+
 function OwnedObjektsSummary({
-  response,
-  filtersActive,
+  summary,
+  loaded,
+  loadingMore,
+  matches,
   updating,
 }: {
-  response: OwnedObjektPageResponse;
-  filtersActive: boolean;
+  summary: OwnedObjektSummary;
+  loaded: number;
+  loadingMore: boolean;
+  /** How many objekts the filters let through, when any are set. */
+  matches: number | null;
   updating: boolean;
 }) {
-  const { summary } = response;
   const n = (value: number) => value.toLocaleString();
 
   return (
-    <div className="space-y-1">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span>
-          <span className="font-semibold">{n(summary.total)}</span> objekts
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span>
+        <span className="font-semibold">{n(summary.total)}</span> objekts
+      </span>
+      <span className="text-muted-foreground">·</span>
+      <span>
+        <span className="font-semibold">{n(summary.transferable)}</span>{" "}
+        transferable
+      </span>
+      <span className="text-muted-foreground">·</span>
+      <span>
+        <span className="font-semibold">{n(summary.collections)}</span>{" "}
+        collections
+      </span>
+      {matches !== null && (
+        <>
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">
+            {n(matches)} match{loadingMore && " so far"}
+          </span>
+        </>
+      )}
+      {loadingMore ? (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Loader2Icon
+            className="h-3.5 w-3.5 animate-spin"
+            aria-hidden="true"
+          />
+          Loading {n(loaded)} of {n(summary.total)}…
         </span>
-        <span className="text-muted-foreground">·</span>
-        <span>
-          <span className="font-semibold">{n(summary.transferable)}</span>{" "}
-          transferable
-        </span>
-        <span className="text-muted-foreground">·</span>
-        <span>
-          <span className="font-semibold">{n(summary.collections)}</span>{" "}
-          collections
-        </span>
-        {filtersActive && (
-          <>
-            <span className="text-muted-foreground">·</span>
-            <span className="text-muted-foreground">
-              {n(response.filteredTotal)} match
-            </span>
-          </>
-        )}
-        {updating && (
+      ) : (
+        updating && (
           <Loader2Icon
             className="h-3.5 w-3.5 animate-spin text-muted-foreground"
             aria-label="Updating"
           />
-        )}
-      </p>
-      <p className="flex gap-1.5 text-xs text-muted-foreground">
-        <InfoIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>
-          Only objekts in this account&apos;s Base wallet are listed. Some
-          Abstract objekts weren&apos;t reminted, and transferable status can
-          lag for a few days after the move. Newest means newest minted: we
-          don&apos;t have received dates, so a traded objekt sorts by when it
-          was minted.
-          {summary.estimatedSerials > 0 &&
-            ` A ~ before a serial means it's estimated (${n(summary.estimatedSerials)} here).`}
-        </span>
-      </p>
-    </div>
+        )
+      )}
+    </p>
   );
 }
 
@@ -477,14 +515,16 @@ function EmptyMessage({
   children,
 }: {
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="space-y-3 py-12 text-center">
       <p className="font-semibold">{title}</p>
-      <div className="mx-auto max-w-md text-sm text-muted-foreground">
-        {children}
-      </div>
+      {children && (
+        <div className="mx-auto max-w-md text-sm text-muted-foreground">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
