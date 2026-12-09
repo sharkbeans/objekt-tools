@@ -94,7 +94,6 @@ function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {
         total: count(),
         transferable: sql<number>`count(*) filter (where ${objekts.transferable})`,
         collections: sql<number>`count(distinct ${objekts.collectionId})`,
-        estimatedSerials: sql<number>`count(*) filter (where ${objekts.serialEstimated})`,
       })
       .from(objekts)
       .where(eq(objekts.owner, address));
@@ -103,7 +102,6 @@ function loadOwnedObjektSummary(address: string): Promise<OwnedObjektSummary> {
       total: Number(row?.total ?? 0),
       transferable: Number(row?.transferable ?? 0),
       collections: Number(row?.collections ?? 0),
-      estimatedSerials: Number(row?.estimatedSerials ?? 0),
     };
   });
 }
