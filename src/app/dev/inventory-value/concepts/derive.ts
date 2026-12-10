@@ -3,7 +3,6 @@
 
 import type {
   InventoryValueResponse,
-  PricedTier,
   ValuedCollection,
   ValueTier,
   WalletHistoryResponse,
@@ -57,16 +56,6 @@ export const CONFIDENCE: Record<
     color: OTHER,
   },
 };
-
-export const usd = (n: number | null | undefined, cents?: boolean) =>
-  n === null || n === undefined
-    ? "—"
-    : n.toLocaleString("en-US", {
-        style: "currency",
-        currency: "USD",
-        minimumFractionDigits: cents || Math.abs(n) < 10 ? 2 : 0,
-        maximumFractionDigits: cents || Math.abs(n) < 10 ? 2 : 0,
-      });
 
 export const pct = (n: number) =>
   `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n * 100).toFixed(Math.abs(n) < 0.1 ? 1 : 0)}%`;
@@ -206,12 +195,4 @@ export function movers(
     });
   }
   return out.sort((a, b) => Math.abs(b.impactUsd) - Math.abs(a.impactUsd));
-}
-
-/** Wallet total per day: the counted tiers only, like the headline. */
-export function dailyTotal(h: WalletHistoryResponse): number[] {
-  const tiers: PricedTier[] = ["liquid", "thin"];
-  return h.dates.map((_, d) =>
-    tiers.reduce((sum, t) => sum + h.series[t].floorUsd[d], 0),
-  );
 }

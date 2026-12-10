@@ -9,15 +9,8 @@ import type {
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
 import { useOpenCollection } from "./collection-dialog";
-import {
-  type Derived,
-  dailyTotal,
-  type Group,
-  movers,
-  SOLID,
-  THIN,
-  usd,
-} from "./derive";
+import { useMoney } from "./currency";
+import { type Derived, type Group, movers, SOLID, THIN } from "./derive";
 import {
   ConfidenceBars,
   Delta,
@@ -44,11 +37,19 @@ export function Portfolio({
   data: InventoryValueResponse;
   d: Derived;
 }) {
+  const { format: usd, code } = useMoney();
   const [range, setRange] = useState<HistoryRange>("30d");
-  const history = useWalletHistory(data.collections, range);
+  const history = useWalletHistory(data.collections, range, data.address);
   const h = history.data;
-  const total = useMemo(() => (h ? dailyTotal(h) : []), [h]);
-  const basket = h?.basket.floorUsd ?? [];
+  // Two lines: what the wallet really had each day, and today's objekts at
+  // each day's prices. Without transfers only the second can be drawn.
+  const wallet = h?.held?.floorUsd ?? null;
+  const today = h?.priceFloorUsd ?? [];
+  const heldObjekts = h?.held?.objekts;
+  const lines = [
+    ...(wallet ? [{ ...LINES.wallet, data: wallet }] : []),
+    { ...LINES.today, data: today, dashed: wallet !== null },
+  ];
   const change = (series: number[]) =>
     series.length > 1 && series[0] > 0
       ? series[series.length - 1] / series[0] - 1
@@ -84,52 +85,74 @@ export function Portfolio({
               <SpinningNumber value={usd(d.totalUsd)} />
             </p>
           </div>
+          <div className="min-h-[5rem] space-y-2">
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              Change in {range}
+              <AboutLines both={wallet !== null} />
+            </p>
+            {h &&
+              lines.map((line) => (
+                <ChangeRow
+                  key={line.label}
+                  line={line}
+                  change={change(line.data)}
+                />
+              ))}
+          </div>
+          <ul className="space-y-3">
+            {losers[0] && (
+              <Highlight
+                label="Biggest price drop"
+                c={losers[0].collection}
+                value={`−${usd(Math.abs(losers[0].impactUsd))}`}
+                color={DOWN}
+              />
+            )}
+            {gainers[0] && (
+              <Highlight
+                label="Biggest price rise"
+                c={gainers[0].collection}
+                value={`+${usd(gainers[0].impactUsd)}`}
+                color={UP}
+              />
+            )}
+            {d.priciest[0] && (
+              <Highlight
+                label="Priciest objekt"
+                c={d.priciest[0]}
+                value={usd(d.priciest[0].priceUsd ?? 0)}
+              />
+            )}
+          </ul>
           <div className="space-y-3">
             <SureBar d={d} />
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-              <div>
-                <dt className="flex items-center gap-1.5 text-muted-foreground">
-                  Same objekts, {range}
-                  <InfoTip label="About same objekts">
-                    <p>
-                      Only counts objekts that had a price at the start, so new
-                      listings don't look like growth.
-                    </p>
-                  </InfoTip>
-                </dt>
-                <dd className="text-lg font-semibold">
-                  <Delta value={change(basket)} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Inventory, {range}</dt>
-                <dd className="text-lg font-semibold">
-                  <Delta value={change(total)} />
-                </dd>
-              </div>
-            </dl>
           </div>
         </div>
         <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-              <LegendKey color={SLOT[0]} label="Inventory value" />
-              <LegendKey color={SLOT[1]} label="Same objekts" dashed />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              {lines.map((line) => (
+                <LegendKey
+                  key={line.label}
+                  color={line.color}
+                  label={line.label}
+                  dashed={line.dashed}
+                />
+              ))}
+              <AboutLines both={wallet !== null} currency={code !== "USD"} />
             </div>
             <RangeTabs value={range} onChange={setRange} />
           </div>
           {h ? (
             <ValueLine
               dates={h.dates}
-              lines={[
-                { label: "Inventory value", data: total, color: SLOT[0] },
-                {
-                  label: "Same objekts",
-                  data: basket,
-                  color: SLOT[1],
-                  dashed: true,
-                },
-              ]}
+              lines={lines}
+              detail={
+                heldObjekts
+                  ? (i) =>
+                      `${heldObjekts[i].toLocaleString()} transferable objekts in your wallet that day`
+                  : undefined
+              }
             />
           ) : (
             <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">
@@ -351,7 +374,138 @@ export function Portfolio({
 }
 
 /** How much of the total rests on 2+ sellers vs one person's asking price. */
+/** One objekt worth knowing about, under the headline. */
+const LINES = {
+  wallet: { label: "Your wallet", color: SLOT[0], dashed: false },
+  today: {
+    label: "Today's transferable objekts",
+    color: SLOT[1],
+    dashed: false,
+  },
+};
+
+/** What the two lines mean; shown by the change rows and the legend. */
+function AboutLines({
+  both,
+  currency,
+}: {
+  /** False when transfers didn't load and only one line is drawn. */
+  both: boolean;
+  /** Add the note about converting at today's rate. */
+  currency?: boolean;
+}) {
+  return (
+    <InfoTip label="What the lines mean">
+      {both && (
+        <p>
+          <strong>Your wallet</strong>: the transferable objekts you actually
+          had each day, at that day's prices. Sending or receiving objekts moves
+          it.
+        </p>
+      )}
+      <p>
+        <strong>Today's transferable objekts</strong>: the ones you have now, as
+        if you'd had them all along. Only price changes move it.
+      </p>
+      {both && <p>The gap between them comes from your trades.</p>}
+      {!both && (
+        <p>Couldn't load your transfers, so only this line is shown.</p>
+      )}
+      {currency && (
+        <p>
+          Every day is converted at today's rate, so exchange rate swings don't
+          move the lines.
+        </p>
+      )}
+    </InfoTip>
+  );
+}
+
+function LegendKey({
+  color,
+  label,
+  dashed,
+}: {
+  color: string;
+  label: string;
+  dashed?: boolean;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span
+        className="w-5 shrink-0 border-t-2"
+        style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
+      />
+      {label}
+    </span>
+  );
+}
+
+function ChangeRow({
+  line,
+  change,
+}: {
+  line: { label: string; color: string; dashed?: boolean; data: number[] };
+  change: number | null;
+}) {
+  const { format: usd } = useMoney();
+  const { data } = line;
+  const diff = data.length > 1 ? data[data.length - 1] - data[0] : null;
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-base">
+      <span className="text-muted-foreground">
+        <LegendKey color={line.color} label={line.label} dashed={line.dashed} />
+      </span>
+      <span className="flex items-baseline gap-2">
+        <Delta
+          value={diff === null ? null : change}
+          className="text-lg font-semibold"
+        />
+        {diff !== null && (
+          <span className="text-muted-foreground tabular-nums">
+            {diff < 0 ? "−" : "+"}
+            {usd(Math.abs(diff))}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function Highlight({
+  label,
+  c,
+  value,
+  color,
+}: {
+  label: string;
+  c: Derived["priciest"][number];
+  value: string;
+  color?: string;
+}) {
+  const openCollection = useOpenCollection();
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => openCollection(c)}
+        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+      >
+        <Thumb c={c} className="w-8" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-muted-foreground">{label}</span>
+          <span className="block truncate text-sm">{shortName(c)}</span>
+        </span>
+        <span className="text-sm font-semibold tabular-nums" style={{ color }}>
+          {value}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 function SureBar({ d }: { d: Derived }) {
+  const { format: usd } = useMoney();
   const solid = d.totalUsd > 0 ? d.solidUsd / d.totalUsd : 0;
   return (
     <div className="space-y-1.5">
@@ -387,27 +541,6 @@ function SureBar({ d }: { d: Derived }) {
         </InfoTip>
       </p>
     </div>
-  );
-}
-
-function LegendKey({
-  color,
-  label,
-  dashed,
-}: {
-  color: string;
-  label: string;
-  dashed?: boolean;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        aria-hidden
-        className="w-4 border-t-2"
-        style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
-      />
-      {label}
-    </span>
   );
 }
 
@@ -473,6 +606,7 @@ function MoverList({
   items: ReturnType<typeof movers>;
   color: string;
 }) {
+  const { format: usd } = useMoney();
   const openCollection = useOpenCollection();
   return (
     <div>
@@ -559,6 +693,7 @@ function BarRow({
   note: string;
   muted?: boolean;
 }) {
+  const { format: usd } = useMoney();
   return (
     <li
       className="grid grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm"

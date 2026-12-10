@@ -37,6 +37,8 @@ Base: `https://objekt.top/api/v1` (docs at that URL, spec at `/spec.json`).
 - `/market/{slug}/history?range=7d|30d|90d|all`: daily floor, median and
   listing count. Tracking began 2026-10-25.
 - `/market/{slug}/stats`, `/market/{slug}/listings`: the detail panel only.
+- `/market/rates`: USD value of one unit of each currency, cached 1 hour. Not
+  in the endpoint list we sent objekt.top's owner.
 
 The `/market`, `/collections` and `/collections/rarity` snapshot is cached for
 30 minutes. Each collection's history is cached for 30 minutes too.
@@ -102,20 +104,53 @@ The wallet's value per day: each collection's daily floor (ceiling applied) ×
 copies owned today. A day with no record carries the last price forward;
 days before a collection's first record count nothing.
 
-**"Same objekts" line.** It only includes counted collections that had a price
-on the range's first day. Without it, value looks like it's growing when
-it's really just more collections getting listed. Typical 30d result: the
-inventory line +27%, the same-objekts line −18%. Keep this line in any
-version.
+**Two lines, named for what they answer.** "Your wallet" (solid): what the
+wallet held each day, at that day's prices. "Today's transferable objekts" (dashed): the
+objekts held now, as if held all along (`priceFloorUsd`). The gap between
+them is trades. The first version had two lines called "Inventory value" and
+"Same objekts" that nobody could tell apart; the names and the ⓘ (same text
+next to the change rows and the legend) are what make this pair readable.
+Each line has its own change row under the headline, with its legend swatch.
 
-"Biggest moves" uses the same rule: the change in price × copies owned, only
+**"Your wallet"** (`held.floorUsd`) follows the wallet's transfers. With only
+the other line, readers took a dip to mean "I sent objekts away".
+Replaying transfers: copies at the end of day D = today's copies − received
+after D + sent after D. Price rules are the same as `priceFloorUsd` (ceiling,
+carry forward, first price backfilled before a collection's first record),
+and only collections with 3+ listings today count, like the headline. The
+tooltip shows objekts held that day.
+
+- **Transfers** come from objekt.top's `/transfers/{address}` (150 a page,
+  newest first; it already lists Abstract history under the Base address and
+  has no remint spike on 2026-12-07). Cached per address for 5 min; a refresh
+  reads only until it reaches a transfer it already has. At most 10 pages per
+  read, so a busy wallet's "All" falls back.
+- **Only objekts transferable today** are replayed, matching the headline.
+- **Collections only held in the past** need their own price history: up to
+  100 more history requests (cached 30 min).
+- **Fallback:** if transfers can't be read back to the range's start, `held`
+  is null and the page shows only the "Today's transferable objekts" line.
+- The share card and `og` image still use `priceFloorUsd`.
+
+"Biggest moves" stays price-only: the change in price × copies owned today, only
 for collections priced since the start of the range.
+
+## Currency
+
+Everything is worked out in USD (tiers and the ceiling included); only what's
+on screen is converted (`concepts/money.ts`). The picker saves to
+localStorage; `?currency=KRW` wins over it and is how the share image gets it.
+With neither, it guesses from the browser's time zone, then its language
+region (`guessCurrency`), so there's no location prompt; anywhere else gets USD.
+Rates are objekt.top's (Frankfurter, daily), the same ones behind its
+`usdPrice`. The history chart uses today's rate for every day. The debug table
+stays in USD.
 
 ## UI decisions
 
 - **Page = Portfolio (concept A).** Headline value with a bar showing how much
   comes from 5+ vs 3–4 listings; what's not counted and why; the value chart
-  (inventory vs same objekts, 7D/30D/90D/All); info cards (objekts counted,
+  ("Your wallet" vs "Today's transferable objekts", 7D/30D/90D/All); info cards (objekts counted,
   duplicates' value, top-10 share, not counted); most valuable; biggest moves;
   value by member and season; a "Not counted" panel.
 - **Binder (concept B) inside A, collapsed.** An "All objekts" section that
@@ -123,7 +158,7 @@ for collections priced since the start of the range.
   duplicates, and group subtotals. "See prices for all N collections" under
   Most valuable opens it.
 - **Embed = Share card (concept C)** at `og/route.tsx`: nickname, counted
-  value, the same-objekts 30d sparkline and change, the member split, and the
+  value, the 30d price sparkline and change, the member split, and the
   **priciest** counted objekts (by price per copy; ranking by total value just
   showed bulk duplicates on big wallets). It always returns an image, a plain
   name card on errors, because Discord caches a failed fetch. If history takes

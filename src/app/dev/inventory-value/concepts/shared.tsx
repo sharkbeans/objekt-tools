@@ -27,7 +27,8 @@ import type {
   WalletHistoryResponse,
 } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE, DOWN, OTHER, SLOT, UP, usd } from "./derive";
+import { useMoney } from "./currency";
+import { CONFIDENCE, DOWN, OTHER, SLOT, UP } from "./derive";
 
 ChartJS.register(
   CategoryScale,
@@ -185,6 +186,8 @@ const HISTORY_LIMIT = 300;
 export function useWalletHistory(
   collections: ValuedCollection[],
   range: HistoryRange,
+  /** The wallet, so the history follows its transfers. */
+  address?: string,
 ) {
   const items = useMemo(
     () =>
@@ -198,7 +201,7 @@ export function useWalletHistory(
         .map((c) => ({ slug: c.slug, owned: c.owned, tier: c.tier })),
     [collections],
   );
-  const key = `${range}|${items.map((i) => `${i.slug}:${i.owned}`).join(",")}`;
+  const key = `${range}|${address ?? ""}|${items.map((i) => `${i.slug}:${i.owned}`).join(",")}`;
   const [state, setState] = useState<{
     key: string;
     data: WalletHistoryResponse | null;
@@ -213,7 +216,7 @@ export function useWalletHistory(
         const response = await fetch("/api/dev/inventory-value/history", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ range, items }),
+          body: JSON.stringify({ range, items, address }),
           signal: controller.signal,
         });
         const body = await response.json();
@@ -228,7 +231,7 @@ export function useWalletHistory(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, items, range]);
+  }, [key, items, range, address]);
 
   return {
     data: state.key === key ? state.data : null,
@@ -253,12 +256,16 @@ export function ValueLine({
   lines,
   height = 260,
   axes = true,
+  detail,
 }: {
   dates: string[];
   lines: { label: string; data: number[]; color: string; dashed?: boolean }[];
   height?: number;
   axes?: boolean;
+  /** An extra tooltip line for day i. */
+  detail?: (i: number) => string;
 }) {
+  const { format: usd, short } = useMoney();
   const data = {
     labels: dates.map(formatDay),
     datasets: lines.map((l) => ({
@@ -293,6 +300,8 @@ export function ValueLine({
         boxPadding: 4,
         callbacks: {
           label: (ctx) => ` ${ctx.dataset.label}: ${usd(ctx.parsed.y ?? 0)}`,
+          afterBody: (items) =>
+            detail && items[0] ? ` ${detail(items[0].dataIndex)}` : "",
         },
       },
     },
@@ -311,7 +320,7 @@ export function ValueLine({
         ticks: {
           color: TEXT_SECONDARY,
           maxTicksLimit: 5,
-          callback: (v) => usd(Number(v)),
+          callback: (v) => short(Number(v)),
         },
       },
     },

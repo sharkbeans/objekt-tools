@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_ITEMS = 5000;
 
-// POST /api/dev/inventory-value/history  { range, items: [{ slug, owned, tier }] }
+// POST /api/dev/inventory-value/history  { range, items: [{ slug, owned, tier }], address? }
 // Dev only: a wallet's value per day from objekt.top's per-collection history.
 export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV === "production") {
@@ -24,6 +24,9 @@ export async function POST(request: NextRequest) {
     HISTORY_RANGES.includes(body.range) &&
     Array.isArray(body.items) &&
     body.items.length <= MAX_ITEMS &&
+    (body.address === undefined ||
+      (typeof body.address === "string" &&
+        /^0x[0-9a-fA-F]{40}$/.test(body.address))) &&
     body.items.every(
       (item) =>
         typeof item.slug === "string" &&

@@ -388,6 +388,24 @@ async function computeWallet(
   };
 }
 
+const RATES_TTL_MS = 60 * 60 * 1000;
+let rates: { at: number; usdPerUnit: Record<string, number> } | null = null;
+
+/**
+ * USD value of one unit of each currency, from the table objekt.top converts
+ * sellers' asks with (Frankfurter's daily rates). An old table beats none.
+ */
+export async function getUsdRates(): Promise<Record<string, number>> {
+  if (rates && Date.now() - rates.at < RATES_TTL_MS) return rates.usdPerUnit;
+  try {
+    const usdPerUnit = await getJson<Record<string, number>>("/market/rates");
+    rates = { at: Date.now(), usdPerUnit };
+  } catch (error) {
+    if (!rates) throw error;
+  }
+  return rates.usdPerUnit;
+}
+
 export type CollectionMarketDetail = {
   stats: {
     total: number;
@@ -471,6 +489,8 @@ export type PricedTier = (typeof PRICED_TIERS)[number];
 export type WalletHistoryRequest = {
   range: HistoryRange;
   items: { slug: string; owned: number; tier: PricedTier }[];
+  /** The wallet, to replay its transfers; without it, today's copies only. */
+  address?: string;
 };
 
 export type WalletHistoryResponse = {
@@ -484,6 +504,18 @@ export type WalletHistoryResponse = {
    * line moves with prices, not with collections getting listed later.
    */
   basket: { floorUsd: number[]; medianUsd: number[]; size: number };
+  /**
+   * The counted value per day with price changes only: a collection counts
+   * at its first known price on the days before it was first listed, so
+   * getting listed doesn't look like growth. This is the line people see.
+   */
+  priceFloorUsd: number[];
+  /**
+   * What the wallet actually held each day, at that day's prices (same price
+   * rules as priceFloorUsd), from its transfers. Null without an address,
+   * or when the transfers couldn't be read back to the range's start.
+   */
+  held: { floorUsd: number[]; objekts: number[]; transfers: number } | null;
   /** Listings that day across the wallet's collections (records only). */
   listings: number[];
   /**
@@ -518,6 +550,157 @@ async function getHistory(
   return points;
 }
 
+// A wallet's transfers, from objekt.top's /transfers/{address}: 150 a page,
+// newest first. A 3-month-old wallet fit in one page. Cached per address;
+// a refresh only reads pages until it reaches a transfer it already has.
+
+type WalletTransfer = {
+  id: string;
+  /** UTC day, YYYY-MM-DD. */
+  date: string;
+  slug: string;
+  /** +1 received, -1 sent. */
+  delta: 1 | -1;
+};
+type TransferLog = {
+  fetchedAt: number;
+  /** Newest first. */
+  rows: WalletTransfer[];
+  ids: Set<string>;
+  /** Where to read older pages from; null once the first transfer is in. */
+  cursor: { timestamp: string; id: string } | null | undefined;
+};
+type TransferPage = {
+  results?: {
+    transfer: { id: string; from: string; to: string; timestamp: string };
+    objekt: { slug: string; transferable: boolean };
+  }[];
+  nextCursor?: { timestamp: string; id: string } | null;
+};
+const TRANSFERS_TTL_MS = 5 * 60 * 1000;
+/** Pages read per request, so a huge wallet can't run up objekt.top's load. */
+const TRANSFER_PAGES_PER_READ = 10;
+const transferLogs = new Map<string, TransferLog>();
+
+async function transferPage(
+  address: string,
+  cursor: { timestamp: string; id: string } | undefined,
+) {
+  const params = new URLSearchParams({ type: "all" });
+  if (cursor) {
+    params.set("cursor[timestamp]", cursor.timestamp);
+    params.set("cursor[id]", cursor.id);
+  }
+  const page = await getJson<TransferPage>(`/transfers/${address}?${params}`);
+  const rows: WalletTransfer[] = [];
+  for (const { transfer, objekt } of page.results ?? []) {
+    // The headline only counts objekts that are transferable (today), so
+    // the history replays only those.
+    if (!objekt.transferable || transfer.from === transfer.to) continue;
+    rows.push({
+      id: transfer.id,
+      date: transfer.timestamp.slice(0, 10),
+      slug: objekt.slug,
+      delta: transfer.to === address ? 1 : -1,
+    });
+  }
+  // Rows dropped above still need their ids, to know where a refresh stops.
+  const ids = (page.results ?? []).map((r) => r.transfer.id);
+  return { rows, ids, next: page.nextCursor ?? null };
+}
+
+/**
+ * The wallet's transfers back to `since` (YYYY-MM-DD; "" for all), or null
+ * if that takes more pages than one read allows.
+ */
+async function walletTransfers(
+  address: string,
+  since: string,
+): Promise<WalletTransfer[] | null> {
+  let log = transferLogs.get(address);
+  let pages = 0;
+  if (!log) {
+    log = {
+      fetchedAt: Date.now(),
+      rows: [],
+      ids: new Set(),
+      cursor: undefined,
+    };
+    transferLogs.set(address, log);
+  } else if (Date.now() - log.fetchedAt > TRANSFERS_TTL_MS) {
+    // New transfers since the last read: stop at the first one we know.
+    const fresh: WalletTransfer[] = [];
+    let reached = false;
+    let cursor: { timestamp: string; id: string } | undefined;
+    for (; pages < TRANSFER_PAGES_PER_READ; pages++) {
+      const page = await transferPage(address, cursor);
+      const known = page.ids.findIndex((id) => log?.ids.has(id));
+      const newIds = known === -1 ? page.ids : page.ids.slice(0, known);
+      const newSet = new Set(newIds);
+      fresh.push(...page.rows.filter((r) => newSet.has(r.id)));
+      for (const id of newIds) log.ids.add(id);
+      if (known !== -1 || !page.next) {
+        reached = true;
+        break;
+      }
+      cursor = page.next;
+    }
+    if (!reached) {
+      // Too many new transfers to bridge the gap: start over next time.
+      transferLogs.delete(address);
+      return null;
+    }
+    log.rows = [...fresh, ...log.rows];
+    log.fetchedAt = Date.now();
+  }
+  const covered = () =>
+    log.cursor === null ||
+    (log.cursor !== undefined &&
+      since !== "" &&
+      log.cursor.timestamp.slice(0, 10) < since);
+  for (; !covered() && pages < TRANSFER_PAGES_PER_READ; pages++) {
+    const page = await transferPage(address, log.cursor ?? undefined);
+    log.rows.push(...page.rows);
+    for (const id of page.ids) log.ids.add(id);
+    log.cursor = page.next;
+  }
+  if (!covered()) return null;
+  return log.rows.filter((r) => r.date >= since);
+}
+
+const RANGE_DAYS: Record<HistoryRange, number | null> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+  all: null,
+};
+
+async function fetchHistories(
+  slugs: string[],
+  range: HistoryRange,
+): Promise<(HistoryPoint[] | null)[]> {
+  const results: (HistoryPoint[] | null)[] = new Array(slugs.length).fill(null);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(HISTORY_CONCURRENCY, slugs.length) }, () =>
+      (async () => {
+        while (next < slugs.length) {
+          const index = next++;
+          try {
+            results[index] = await getHistory(slugs[index], range);
+          } catch {
+            results[index] = null;
+          }
+        }
+      })(),
+    ),
+  );
+  return results;
+}
+
+/** Collections only held in the past, priced for the held line at most. */
+const PAST_HISTORY_LIMIT = 100;
+
 /**
  * The wallet's value per day: each collection's daily floor and median ×
  * copies owned, summed per tier. A day a collection has no record (nothing
@@ -527,27 +710,46 @@ async function getHistory(
 export async function getWalletHistory({
   range,
   items,
+  address,
 }: WalletHistoryRequest): Promise<WalletHistoryResponse> {
-  const { capBySlug } = await getSnapshot();
-  const results: (HistoryPoint[] | null)[] = new Array(items.length).fill(null);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(HISTORY_CONCURRENCY, items.length) }, () =>
-      (async () => {
-        while (next < items.length) {
-          const index = next++;
-          try {
-            results[index] = await getHistory(items[index].slug, range);
-          } catch {
-            results[index] = null;
-          }
-        }
-      })(),
+  const { capBySlug, market } = await getSnapshot();
+  const days = RANGE_DAYS[range];
+  const since =
+    days === null
+      ? ""
+      : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const [results, transfers] = await Promise.all([
+    fetchHistories(
+      items.map((item) => item.slug),
+      range,
     ),
-  );
+    address
+      ? walletTransfers(address.toLowerCase(), since).catch(() => null)
+      : null,
+  ]);
+
+  // Collections the wallet held during the range but doesn't now, counted
+  // by the headline's rule (today's listings: 3+).
+  const ownedNow = new Map(items.map((item) => [item.slug, item]));
+  const pastSlugs = [
+    ...new Set(
+      (transfers ?? [])
+        .filter((t) => !ownedNow.has(t.slug))
+        .map((t) => t.slug)
+        .filter((slug) => {
+          const tier = tierFor(market.get(slug));
+          return tier === "liquid" || tier === "thin";
+        }),
+    ),
+  ].slice(0, PAST_HISTORY_LIMIT);
+  const pastResults = await fetchHistories(pastSlugs, range);
 
   const dates = [
-    ...new Set(results.flatMap((points) => points?.map((p) => p.date) ?? [])),
+    ...new Set(
+      [...results, ...pastResults].flatMap(
+        (points) => points?.map((p) => p.date) ?? [],
+      ),
+    ),
   ].sort();
   const dayIndex = new Map(dates.map((date, i) => [date, i]));
   const blank = () => ({
@@ -566,6 +768,7 @@ export async function getWalletHistory({
     medianUsd: new Array<number>(dates.length).fill(0),
     size: 0,
   };
+  const priceFloorUsd = new Array<number>(dates.length).fill(0);
   const changes: WalletHistoryResponse["changes"] = [];
 
   items.forEach((item, i) => {
@@ -585,6 +788,10 @@ export async function getWalletHistory({
     // Only counted collections make the like-for-like line.
     const inBasket = start === 0 && item.tier !== "few";
     if (inBasket) basket.size += 1;
+    if (item.tier !== "few") {
+      const first = Math.min(points[0].floorUsd, cap) * item.owned;
+      for (let d = 0; d < start; d++) priceFloorUsd[d] += first;
+    }
     let last: HistoryPoint | null = null;
     for (let d = start; d < dates.length; d++) {
       const record = byDay.get(dates[d]);
@@ -596,6 +803,7 @@ export async function getWalletHistory({
       series[item.tier].floorUsd[d] += floor;
       series[item.tier].medianUsd[d] += mid;
       coverage[d] += 1;
+      if (item.tier !== "few") priceFloorUsd[d] += floor;
       if (inBasket) {
         basket.floorUsd[d] += floor;
         basket.medianUsd[d] += mid;
@@ -603,11 +811,65 @@ export async function getWalletHistory({
     }
   });
 
+  // The held line: replay transfers backwards from today's copies. Copies
+  // at the end of day D = today's − what came in after D + what went out.
+  let held: WalletHistoryResponse["held"] = null;
+  if (transfers) {
+    const floorUsd = new Array<number>(dates.length).fill(0);
+    const objekts = new Array<number>(dates.length).fill(0);
+    const deltas = new Map<string, WalletTransfer[]>();
+    for (const t of transfers) {
+      const list = deltas.get(t.slug) ?? [];
+      list.push(t);
+      deltas.set(t.slug, list);
+    }
+    const lines = [
+      ...items.flatMap((item, i) =>
+        item.tier === "few"
+          ? []
+          : [{ slug: item.slug, owned: item.owned, points: results[i] }],
+      ),
+      ...pastSlugs.map((slug, i) => ({
+        slug,
+        owned: 0,
+        points: pastResults[i],
+      })),
+    ];
+    for (const line of lines) {
+      const points = line.points;
+      if (!points?.length) continue;
+      const cap = capBySlug.get(line.slug) ?? Number.POSITIVE_INFINITY;
+      const byDay = new Map(points.map((p) => [p.date, p]));
+      // Newest first, like the log.
+      const moves = deltas.get(line.slug) ?? [];
+      let copies = line.owned;
+      let m = 0;
+      let last: HistoryPoint | null = null;
+      const priceOn: number[] = new Array(dates.length);
+      for (let d = 0; d < dates.length; d++) {
+        last = byDay.get(dates[d]) ?? last;
+        priceOn[d] = Math.min((last ?? points[0]).floorUsd, cap);
+      }
+      for (let d = dates.length - 1; d >= 0; d--) {
+        while (m < moves.length && moves[m].date > dates[d]) {
+          copies -= moves[m].delta;
+          m++;
+        }
+        const n = Math.max(0, copies);
+        floorUsd[d] += priceOn[d] * n;
+        objekts[d] += n;
+      }
+    }
+    held = { floorUsd, objekts, transfers: transfers.length };
+  }
+
   return {
     dates,
     series,
     coverage,
     basket,
+    priceFloorUsd,
+    held,
     listings,
     changes,
     requested: items.length,

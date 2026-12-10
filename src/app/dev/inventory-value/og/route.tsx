@@ -8,6 +8,7 @@ import {
   validateNickname,
 } from "@/lib/cosmo/resolve-nickname";
 import {
+  getUsdRates,
   getWalletHistory,
   type InventoryValueResponse,
   type PricedTier,
@@ -23,14 +24,19 @@ import {
   OTHER,
   SLOT,
   UP,
-  usd,
 } from "../concepts/derive";
+import {
+  asCurrency,
+  type Money,
+  money,
+  totalFontSize,
+} from "../concepts/money";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // The share card (concept C) as the inventory value page's link preview.
-// GET /dev/inventory-value/og?nick=  Dev only for now.
+// GET /dev/inventory-value/og?nick=[&currency=KRW]  Dev only for now.
 
 const PAL = {
   bg: "#050505",
@@ -67,8 +73,8 @@ async function loadThumbnail(url: string): Promise<string | null> {
   }
 }
 
-/** The "same objekts" price line for 30 days, or null if it's too slow. */
-async function loadBasket(
+/** The 30-day price line, or null if it's too slow. */
+async function loadPrices(
   data: InventoryValueResponse,
 ): Promise<number[] | null> {
   const items = data.collections
@@ -81,7 +87,7 @@ async function loadBasket(
     .map((c) => ({ slug: c.slug, owned: c.owned, tier: c.tier }));
   if (items.length === 0) return null;
   const history = getWalletHistory({ range: "30d", items })
-    .then((h) => h.basket.floorUsd)
+    .then((h) => h.priceFloorUsd)
     .catch(() => null);
   const timeout = new Promise<null>((resolve) =>
     setTimeout(() => resolve(null), HISTORY_BUDGET_MS),
@@ -121,8 +127,13 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const currency =
+    asCurrency(request.nextUrl.searchParams.get("currency")) ?? "USD";
+  const rates =
+    currency === "USD" ? null : await getUsdRates().catch(() => null);
+
   const body = data ? (
-    await renderCard(data, derive(data))
+    await renderCard(data, derive(data), money(currency, rates))
   ) : (
     <Fallback nickname={nickname} />
   );
@@ -138,15 +149,20 @@ export async function GET(request: NextRequest) {
   });
 }
 
-async function renderCard(data: InventoryValueResponse, d: Derived) {
+async function renderCard(
+  data: InventoryValueResponse,
+  d: Derived,
+  { format, short: usd, code }: Money,
+) {
+  const total = format(d.totalUsd);
   const top = d.priciest.slice(0, 5);
-  const [basket, ...thumbs] = await Promise.all([
-    loadBasket(data),
+  const [prices, ...thumbs] = await Promise.all([
+    loadPrices(data),
     ...top.slice(0, 3).map((c) => loadThumbnail(c.thumbnailImage)),
   ]);
   const change =
-    basket && basket.length > 1 && basket[0] > 0
-      ? basket[basket.length - 1] / basket[0] - 1
+    prices && prices.length > 1 && prices[0] > 0
+      ? prices[prices.length - 1] / prices[0] - 1
       : null;
 
   const members = d.members.filter((g) => g.valueUsd > 0);
@@ -208,13 +224,13 @@ async function renderCard(data: InventoryValueResponse, d: Derived) {
         <div
           style={{
             display: "flex",
-            fontSize: 112,
+            fontSize: totalFontSize(total),
             fontFamily: "Bold",
             lineHeight: 1,
             letterSpacing: -5,
           }}
         >
-          {usd(d.totalUsd)}
+          {total}
         </div>
         <div
           style={{
@@ -227,7 +243,7 @@ async function renderCard(data: InventoryValueResponse, d: Derived) {
           {`${data.totals.objekts.toLocaleString("en-US")} objekts · ${d.valuedObjekts.toLocaleString("en-US")} counted`}
         </div>
 
-        {basket && (
+        {prices && (
           <div
             style={{
               display: "flex",
@@ -236,7 +252,7 @@ async function renderCard(data: InventoryValueResponse, d: Derived) {
               marginTop: 30,
             }}
           >
-            <Sparkline values={basket} />
+            <Sparkline values={prices} />
             <div
               style={{
                 display: "flex",
@@ -246,7 +262,7 @@ async function renderCard(data: InventoryValueResponse, d: Derived) {
                 color: PAL.muted,
               }}
             >
-              Same objekts, 30d
+              Last 30d
               <ChangeBadge value={change} />
             </div>
           </div>
@@ -410,7 +426,7 @@ async function renderCard(data: InventoryValueResponse, d: Derived) {
             color: PAL.faint,
           }}
         >
-          {`Lowest asking prices on objekt.top, ${fetched}. Asking prices, not sales. Non-transferable objekts not counted.`}
+          {`Lowest asking prices on objekt.top, ${fetched}. Asking prices, not sales. Non-transferable objekts not counted.${code === "USD" ? "" : ` Converted to ${code} at today's rate.`}`}
         </div>
       </div>
     </div>

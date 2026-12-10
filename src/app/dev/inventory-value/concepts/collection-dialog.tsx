@@ -20,7 +20,8 @@ import type {
   ValuedCollection,
 } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE, SLOT, usd } from "./derive";
+import { useMoney } from "./currency";
+import { CONFIDENCE, SLOT } from "./derive";
 import { ConfidenceBars, shortName, ValueLine } from "./shared";
 
 /**
@@ -135,6 +136,7 @@ function CollectionDetail({
   c: ValuedCollection;
   nickname: string;
 }) {
+  const { format: usd } = useMoney();
   const { detail, error } = useDetail(c.slug);
   const serials = [...c.serials].sort((a, b) => a.serial - b.serial);
 
@@ -254,6 +256,7 @@ function Market({
   detail: CollectionMarketDetail;
   nickname: string;
 }) {
+  const { format: usd, native, code } = useMoney();
   const { stats, history } = detail;
   const listed =
     c.copiesInExistence && c.copiesInExistence > 0
@@ -267,7 +270,7 @@ function Market({
       : null;
   const listings = detail.listings.slice(0, 12);
   const mine = new Set(c.serials.map((s) => s.serial));
-  const book = orderBook(detail);
+  const book = orderBook(detail, usd);
   const slug = c.slug ?? "";
 
   return (
@@ -425,8 +428,13 @@ function Market({
                       </span>
                     ) : (
                       <>
-                        <span className="font-medium">{usd(l.usdPrice)}</span>
-                        {l.currency && l.currency !== "USD" && (
+                        {/* Asked in the shown currency: no round trip. */}
+                        <span className="font-medium">
+                          {l.currency === code && l.price !== null
+                            ? native(l.price)
+                            : usd(l.usdPrice)}
+                        </span>
+                        {l.currency && l.currency !== code && (
                           <span className="text-xs text-muted-foreground">
                             {" "}
                             {l.price?.toLocaleString()} {l.currency}
@@ -470,7 +478,10 @@ type Book = {
 const LEVELS = 5;
 
 /** Listings grouped by price, like a market's order book. */
-function orderBook(detail: CollectionMarketDetail): Book {
+function orderBook(
+  detail: CollectionMarketDetail,
+  usd: (n: number) => string,
+): Book {
   const priced = detail.listings
     .filter((l) => !l.isQyop && l.usdPrice !== null)
     .map((l) => l.usdPrice as number)

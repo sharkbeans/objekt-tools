@@ -7,6 +7,7 @@ import type {
 } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
+import { useMoney } from "./currency";
 import {
   CONFIDENCE,
   type Derived,
@@ -14,7 +15,6 @@ import {
   OTHER,
   SOLID,
   THIN,
-  usd,
 } from "./derive";
 import { ConfidenceBars, shortName } from "./shared";
 import { SpinningNumber } from "./spinning-number";
@@ -38,6 +38,7 @@ export function Binder({
   /** Inside the Portfolio page: its headline already shows the totals. */
   embedded?: boolean;
 }) {
+  const { format: usd } = useMoney();
   const [by, setBy] = useState<GroupKey>("member");
   const [sort, setSort] = useState<Sort>("value");
   const [hideUnpriced, setHideUnpriced] = useState(false);
@@ -178,6 +179,7 @@ export function Binder({
 }
 
 function PriceCard({ c }: { c: ValuedCollection }) {
+  const { short: usd } = useMoney();
   const counted = c.valueUsd !== null;
   const asking = !counted && c.floorUsd !== null;
   const lowest = c.serials[0];

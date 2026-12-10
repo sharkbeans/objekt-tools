@@ -8,7 +8,9 @@ import type { InventoryValueResponse } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
 import { CollectionDialogProvider } from "./collection-dialog";
+import { CurrencyProvider, CurrencySelect, useMoney } from "./currency";
 import { derive } from "./derive";
+import type { CurrencyCode } from "./money";
 import { Portfolio } from "./portfolio";
 import { ShareCard } from "./share-card";
 import { ConceptSkeleton, Reveal } from "./skeleton";
@@ -34,6 +36,21 @@ const CONCEPTS: { id: ConceptId; label: string; blurb: string }[] = [
 ];
 
 export function Concepts({
+  initialCurrency,
+  ...props
+}: {
+  initialNickname: string;
+  initialConcept: ConceptId;
+  initialCurrency: CurrencyCode | null;
+}) {
+  return (
+    <CurrencyProvider initial={initialCurrency}>
+      <ConceptsPage {...props} />
+    </CurrencyProvider>
+  );
+}
+
+function ConceptsPage({
   initialNickname,
   initialConcept,
 }: {
@@ -45,6 +62,7 @@ export function Concepts({
   const [data, setData] = useState<InventoryValueResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { code } = useMoney();
   const d = useMemo(() => (data ? derive(data) : null), [data]);
 
   const [loadingName, setLoadingName] = useState(initialNickname);
@@ -81,8 +99,10 @@ export function Concepts({
     const params = new URLSearchParams();
     if (data?.nickname) params.set("nick", data.nickname);
     params.set("v", concept);
+    // So a shared link and its preview image keep the currency.
+    if (code !== "USD") params.set("currency", code);
     window.history.replaceState(null, "", `?${params}`);
-  }, [data?.nickname, concept]);
+  }, [data?.nickname, concept, code]);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -111,6 +131,7 @@ export function Concepts({
             placeholder="Cosmo nickname"
             className="w-56"
           />
+          <CurrencySelect />
           <Button type="submit" disabled={loading}>
             {loading ? "Valuing…" : "Value"}
           </Button>

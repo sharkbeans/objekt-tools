@@ -5,7 +5,9 @@ import type {
   HistoryRange,
   InventoryValueResponse,
 } from "@/lib/dev/inventory-value";
-import { type Derived, usd } from "./derive";
+import { useMoney } from "./currency";
+import type { Derived } from "./derive";
+import { totalFontSize } from "./money";
 import {
   ConfidenceBars,
   Delta,
@@ -30,13 +32,15 @@ export function ShareCard({
   data: InventoryValueResponse;
   d: Derived;
 }) {
+  const { format, short: usd, code } = useMoney();
+  const total = format(d.totalUsd);
   const [range, setRange] = useState<HistoryRange>("30d");
   const history = useWalletHistory(data.collections, range);
   const h = history.data;
-  const basket = h?.basket.floorUsd ?? [];
-  const basketChange =
-    basket.length > 1 && basket[0] > 0
-      ? basket[basket.length - 1] / basket[0] - 1
+  const prices = h?.priceFloorUsd ?? [];
+  const priceChange =
+    prices.length > 1 && prices[0] > 0
+      ? prices[prices.length - 1] / prices[0] - 1
       : null;
 
   const members = d.members.filter((g) => g.valueUsd > 0);
@@ -74,8 +78,11 @@ export function ShareCard({
             <p className="mt-10 text-2xl font-semibold text-white">
               {data.nickname}
             </p>
-            <p className="text-[104px] leading-none font-extrabold tracking-[-0.05em] text-white tabular-nums">
-              <SpinningNumber value={usd(d.totalUsd)} />
+            <p
+              className="leading-none font-extrabold tracking-[-0.05em] text-white tabular-nums"
+              style={{ fontSize: totalFontSize(total) }}
+            >
+              <SpinningNumber value={total} />
             </p>
             <p className="mt-3 text-lg text-white/60">
               {data.totals.objekts.toLocaleString()} objekts ·{" "}
@@ -87,9 +94,7 @@ export function ShareCard({
                 {h ? (
                   <ValueLine
                     dates={h.dates}
-                    lines={[
-                      { label: "Same objekts", data: basket, color: "#efefef" },
-                    ]}
+                    lines={[{ label: "Value", data: prices, color: "#efefef" }]}
                     height={48}
                     axes={false}
                   />
@@ -98,8 +103,7 @@ export function ShareCard({
                 )}
               </div>
               <p className="text-lg text-white/60">
-                Same objekts, {range}{" "}
-                <Delta value={basketChange} className="font-bold" />
+                Last {range} <Delta value={priceChange} className="font-bold" />
               </p>
             </div>
 
@@ -177,6 +181,7 @@ export function ShareCard({
                 year: "numeric",
               })}
               . Asking prices, not sales. Non-transferable objekts not counted.
+              {code !== "USD" && ` Converted to ${code} at today's rate.`}
             </p>
           </div>
         </div>

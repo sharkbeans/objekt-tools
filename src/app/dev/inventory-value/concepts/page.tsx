@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { sectionAbsoluteUrl } from "@/lib/sections";
 import { type ConceptId, Concepts } from "./concepts";
+import { asCurrency } from "./money";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -10,7 +11,8 @@ export async function generateMetadata({
 }: {
   searchParams: SearchParams;
 }): Promise<Metadata> {
-  const { nick } = await searchParams;
+  const { nick, currency } = await searchParams;
+  const code = asCurrency(currency);
   const nickname = typeof nick === "string" ? nick.trim() : "";
   if (!nickname) return { title: "Inventory value concepts (dev) | objekt.my" };
   const title = `${nickname}'s inventory value | objekt.my`;
@@ -18,7 +20,7 @@ export async function generateMetadata({
   // URL only: the image route does its own valuing when a crawler asks.
   const image = {
     url: sectionAbsoluteUrl(
-      `/dev/inventory-value/og?nick=${encodeURIComponent(nickname)}`,
+      `/dev/inventory-value/og?nick=${encodeURIComponent(nickname)}${code ? `&currency=${code}` : ""}`,
     ),
     width: 1200,
     height: 630,
@@ -45,12 +47,13 @@ export default async function InventoryValueConceptsPage({
   searchParams: SearchParams;
 }) {
   if (process.env.NODE_ENV === "production") notFound();
-  const { nick, v } = await searchParams;
+  const { nick, v, currency } = await searchParams;
   const concept = IDS.find((id) => id === v) ?? "portfolio";
   return (
     <Concepts
       initialNickname={typeof nick === "string" ? nick : ""}
       initialConcept={concept}
+      initialCurrency={asCurrency(currency)}
     />
   );
 }
