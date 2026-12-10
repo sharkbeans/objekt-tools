@@ -141,6 +141,8 @@
   .showcase {
     grid-template-rows: minmax(0, 1fr) repeat(4, auto);
     row-gap: 0;
+    /* The headings are sized from the steps' width (cqi units), below. */
+    container-type: inline-size;
   }
   .panel {
     display: grid;
@@ -152,6 +154,10 @@
     display: grid;
     grid-row: 2 / -1;
     grid-template-rows: subgrid;
+    /* A definite column, so the shared rows are sized at the width the
+       text is laid out at: otherwise a heading can be measured as one line,
+       wrap to two, and run into the body under it. */
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
 }
@@ -162,6 +168,16 @@
   line-height: 1.05;
   letter-spacing: -0.035em;
   text-wrap: balance;
+}
+@media (min-width: 768px) {
+  /* Each heading stays on one line: the longer one is about 11.6 times its
+     font size wide, and each panel's text column is half the showcase less
+     the gap and padding, up to the copy's 40rem cap (hence 3rem at most).
+     Sized from the viewport instead, it outgrew the panels at some widths
+     and wrapped. */
+  .title {
+    font-size: clamp(1.625rem, 4cqi - 0.5rem, 3rem);
+  }
 }
 .body {
   margin: 0;
