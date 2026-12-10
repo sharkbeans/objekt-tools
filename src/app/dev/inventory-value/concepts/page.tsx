@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { asCurrency } from "@/components/inventory-value/money";
 import { sectionAbsoluteUrl } from "@/lib/sections";
 import { type ConceptId, Concepts } from "./concepts";
-import { asCurrency } from "./money";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 

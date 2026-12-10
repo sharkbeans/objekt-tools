@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { getUsdRates } from "@/lib/dev/inventory-value";
 import { describeError } from "@/lib/indexer-fallback";
+import { getUsdRates } from "@/lib/inventory-value";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/dev/inventory-value/rates
-// Dev only: USD value of one unit of each currency.
+// GET /api/inventory-value/rates
+// USD value of one unit of each currency.
 export async function GET() {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
   try {
     return NextResponse.json(await getUsdRates());
   } catch (error) {

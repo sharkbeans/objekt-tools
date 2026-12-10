@@ -25,7 +25,7 @@ import type {
   ValuedCollection,
   ValueTier,
   WalletHistoryResponse,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
 import { CONFIDENCE, DOWN, OTHER, SLOT, UP } from "./derive";
@@ -213,7 +213,7 @@ export function useWalletHistory(
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch("/api/dev/inventory-value/history", {
+        const response = await fetch("/api/inventory-value/history", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ range, items, address }),
@@ -247,6 +247,11 @@ const formatDay = (date: string) =>
     timeZone: "UTC",
   });
 
+const pageFont = () =>
+  typeof document === "undefined"
+    ? undefined
+    : getComputedStyle(document.body).fontFamily;
+
 /**
  * A plain line chart in the app's ink: one or two series, straight
  * segments, crosshair tooltip. Optional second line is dashed.
@@ -259,7 +264,14 @@ export function ValueLine({
   detail,
 }: {
   dates: string[];
-  lines: { label: string; data: number[]; color: string; dashed?: boolean }[];
+  lines: {
+    label: string;
+    data: number[];
+    color: string;
+    dashed?: boolean;
+    /** The tooltip's line for this series on day i, given its value. */
+    sentence?: (value: string, i: number) => string;
+  }[];
   height?: number;
   axes?: boolean;
   /** An extra tooltip line for day i. */
@@ -296,10 +308,20 @@ export function ValueLine({
         borderWidth: 1,
         titleColor: "#efefef",
         bodyColor: "#efefef",
-        padding: 10,
-        boxPadding: 4,
+        padding: 12,
+        boxPadding: 6,
+        // The page's own font, not Chart.js's Helvetica.
+        titleFont: { family: pageFont(), size: 14, weight: "bold" },
+        bodyFont: { family: pageFont(), size: 14 },
+        bodySpacing: 6,
         callbacks: {
-          label: (ctx) => ` ${ctx.dataset.label}: ${usd(ctx.parsed.y ?? 0)}`,
+          label: (ctx) => {
+            const value = usd(ctx.parsed.y ?? 0);
+            const sentence = lines[ctx.datasetIndex]?.sentence;
+            return sentence
+              ? ` ${sentence(value, ctx.dataIndex)}`
+              : ` ${ctx.dataset.label}: ${value}`;
+          },
           afterBody: (items) =>
             detail && items[0] ? ` ${detail(items[0].dataIndex)}` : "",
         },

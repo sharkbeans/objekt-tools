@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FULL_GRID_SLOTS } from "@/lib/grid-progress";
 import type { Showcase } from "@/lib/home/showcase";
 import { cn } from "@/lib/utils";
@@ -64,6 +64,54 @@ function useGridFinish(reduce: boolean) {
   return step;
 }
 
+const usd = (value: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: value >= 1000 ? 0 : 2,
+    minimumFractionDigits: value >= 1000 ? 0 : 2,
+  }).format(value);
+
+/** A number that runs up to each new value instead of jumping to it. */
+function useCountUp(target: number, reduce: boolean) {
+  const [shown, setShown] = useState(reduce ? target : 0);
+  const from = useRef(shown);
+  from.current = shown;
+  useEffect(() => {
+    if (reduce) {
+      setShown(target);
+      return;
+    }
+    const start = from.current;
+    const began = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - began) / 650);
+      const eased = 1 - (1 - t) ** 3;
+      setShown(start + (target - start) * eased);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, reduce]);
+  return shown;
+}
+
+/**
+ * What the cards on the board are worth at market, counting up as each one
+ * lands and again when the reward arrives. Real prices, from the same fair
+ * value rules as the inventory value page.
+ */
+function BoardValue({ value, reduce }: { value: number; reduce: boolean }) {
+  const shown = useCountUp(value, reduce);
+  return (
+    <div className={styles.worth}>
+      <span className={styles.worthLabel}>Worth</span>
+      <span className={styles.worthValue}>{usd(shown)}</span>
+    </div>
+  );
+}
+
 /** The 3 x 3 grid board: eight FCOs around the reward SCO. */
 export function GridShowcase({
   grid,
@@ -113,14 +161,28 @@ export function GridShowcase({
   // The stage is the space above the step's text; the board is centred in
   // it, so the reward always lands in view, and sized from it, so it fills
   // the panel and runs behind the text under the fade.
+  // The board's worth: every card on it so far, the reward once it lands.
+  const prices = grid.pricesUsd;
+  const priced = prices !== undefined && Object.keys(prices).length > 0;
+  let worth = 0;
+  if (prices) {
+    grid.firsts.forEach((card, slot) => {
+      if (isPlaced(slot, step)) worth += prices[card.id] ?? 0;
+    });
+    if (step.gridded) worth += prices[reward.id] ?? 0;
+  }
+
   return (
-    <div className={styles.stage}>
-      <div
-        className={cn(styles.plane, styles.boardPlane)}
-        style={{ "--cols": 3, "--cam": CAMERA } as React.CSSProperties}
-      >
-        {cells}
+    <>
+      {priced && <BoardValue value={worth} reduce={reduce} />}
+      <div className={styles.stage}>
+        <div
+          className={cn(styles.plane, styles.boardPlane)}
+          style={{ "--cols": 3, "--cam": CAMERA } as React.CSSProperties}
+        >
+          {cells}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

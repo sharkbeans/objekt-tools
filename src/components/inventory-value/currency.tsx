@@ -40,7 +40,7 @@ export function CurrencyProvider({
   useEffect(() => {
     let live = true;
     // Without rates everything stays in USD, so a failure needs no message.
-    fetch("/api/dev/inventory-value/rates")
+    fetch("/api/inventory-value/rates")
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => live && body && setRates(body as UsdRates))
       .catch(() => {});

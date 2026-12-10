@@ -1,13 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type {
-  HistoryRange,
-  InventoryValueResponse,
-} from "@/lib/dev/inventory-value";
-import { useMoney } from "./currency";
-import type { Derived } from "./derive";
-import { totalFontSize } from "./money";
+import { useMoney } from "@/components/inventory-value/currency";
+import type { Derived } from "@/components/inventory-value/derive";
+import { totalFontSize } from "@/components/inventory-value/money";
 import {
   ConfidenceBars,
   Delta,
@@ -18,8 +14,12 @@ import {
   Thumb,
   useWalletHistory,
   ValueLine,
-} from "./shared";
-import { SpinningNumber } from "./spinning-number";
+} from "@/components/inventory-value/shared";
+import { SpinningNumber } from "@/components/inventory-value/spinning-number";
+import type {
+  HistoryRange,
+  InventoryValueResponse,
+} from "@/lib/inventory-value";
 
 /**
  * Concept C, "Share card": one 1200×630 image people post, the way Steam

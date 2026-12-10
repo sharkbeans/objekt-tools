@@ -5,12 +5,20 @@ import { useMemo, useRef, useState } from "react";
 import type {
   HistoryRange,
   InventoryValueResponse,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
 import { useOpenCollection } from "./collection-dialog";
 import { useMoney } from "./currency";
 import { type Derived, type Group, movers, SOLID, THIN } from "./derive";
+import {
+  ChangeRowGhost,
+  ChartGhost,
+  HighlightEmpty,
+  HighlightGhost,
+  LegendGhost,
+  MoverRowGhost,
+} from "./placeholders";
 import {
   ConfidenceBars,
   Delta,
@@ -46,8 +54,22 @@ export function Portfolio({
   const wallet = h?.held?.floorUsd ?? null;
   const today = h?.priceFloorUsd ?? [];
   const heldObjekts = h?.held?.objekts;
+  const objekts = (n: number) =>
+    `${n.toLocaleString()} objekt${n === 1 ? "" : "s"}`;
   const lines = [
-    ...(wallet ? [{ ...LINES.wallet, data: wallet }] : []),
+    ...(wallet
+      ? [
+          {
+            ...LINES.wallet,
+            data: wallet,
+            // How many transferable objekts the wallet held that day.
+            sentence: (value: string, i: number) =>
+              heldObjekts?.[i] === undefined
+                ? LINES.wallet.sentence(value)
+                : `${LINES.wallet.sentence(value)} · ${objekts(heldObjekts[i])}`,
+          },
+        ]
+      : []),
     { ...LINES.today, data: today, dashed: wallet !== null },
   ];
   const change = (series: number[]) =>
@@ -90,37 +112,73 @@ export function Portfolio({
               Change in {range}
               <AboutLines both={wallet !== null} />
             </p>
-            {h &&
-              lines.map((line) => (
-                <ChangeRow
-                  key={line.label}
-                  line={line}
-                  change={change(line.data)}
-                />
-              ))}
+            {h ? (
+              <>
+                {lines.map((line) => (
+                  <ChangeRow
+                    key={line.label}
+                    line={line}
+                    change={change(line.data)}
+                  />
+                ))}
+                {/* One line only (transfers didn't load): hold the second
+                    row's height so nothing under it moves. */}
+                {lines.length < 2 && (
+                  <div aria-hidden className="invisible">
+                    <ChangeRowGhost label="Your wallet" />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <ChangeRowGhost label={LINES.wallet.label} pulse />
+                <ChangeRowGhost label={LINES.today.label} pulse />
+              </>
+            )}
           </div>
+          {/* Always three rows, loading or not, so the panel keeps its
+              height from the skeleton through to the end. */}
           <ul className="space-y-3">
-            {losers[0] && (
+            {!h ? (
+              <HighlightGhost label="Biggest price drop" pulse />
+            ) : losers[0] ? (
               <Highlight
                 label="Biggest price drop"
                 c={losers[0].collection}
                 value={`−${usd(Math.abs(losers[0].impactUsd))}`}
                 color={DOWN}
               />
+            ) : (
+              <HighlightEmpty
+                label="Biggest price drop"
+                note={`No price drops in ${range}`}
+              />
             )}
-            {gainers[0] && (
+            {!h ? (
+              <HighlightGhost label="Biggest price rise" pulse />
+            ) : gainers[0] ? (
               <Highlight
                 label="Biggest price rise"
                 c={gainers[0].collection}
                 value={`+${usd(gainers[0].impactUsd)}`}
                 color={UP}
               />
+            ) : (
+              <HighlightEmpty
+                label="Biggest price rise"
+                note={`No price rises in ${range}`}
+              />
             )}
-            {d.priciest[0] && (
+            {d.priciest[0] ? (
               <Highlight
                 label="Priciest objekt"
                 c={d.priciest[0]}
                 value={usd(d.priciest[0].priceUsd ?? 0)}
+              />
+            ) : (
+              <HighlightEmpty
+                label="Priciest objekt"
+                note="Nothing priced yet"
               />
             )}
           </ul>
@@ -131,33 +189,35 @@ export function Portfolio({
         <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              {lines.map((line) => (
-                <LegendKey
-                  key={line.label}
-                  color={line.color}
-                  label={line.label}
-                  dashed={line.dashed}
-                />
-              ))}
-              <AboutLines both={wallet !== null} currency={code !== "USD"} />
+              {h ? (
+                <>
+                  {lines.map((line) => (
+                    <LegendKey
+                      key={line.label}
+                      color={line.color}
+                      label={line.label}
+                      dashed={line.dashed}
+                    />
+                  ))}
+                  <AboutLines
+                    both={wallet !== null}
+                    currency={code !== "USD"}
+                  />
+                </>
+              ) : (
+                <LegendGhost pulse />
+              )}
             </div>
             <RangeTabs value={range} onChange={setRange} />
           </div>
           {h ? (
-            <ValueLine
-              dates={h.dates}
-              lines={lines}
-              detail={
-                heldObjekts
-                  ? (i) =>
-                      `${heldObjekts[i].toLocaleString()} transferable objekts in your wallet that day`
-                  : undefined
-              }
-            />
-          ) : (
+            <ValueLine dates={h.dates} lines={lines} />
+          ) : history.error ? (
             <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">
-              {history.error ?? "Loading price history…"}
+              {history.error}
             </div>
+          ) : (
+            <ChartGhost pulse />
           )}
         </div>
       </section>
@@ -253,7 +313,20 @@ export function Portfolio({
           info={h ? "Price changes × your copies." : undefined}
         >
           {!h ? (
-            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {["Up", "Down"].map((title) => (
+                <div key={title}>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {title}
+                  </p>
+                  <ul className="space-y-2">
+                    {[0, 1, 2].map((i) => (
+                      <MoverRowGhost key={i} pulse />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           ) : gainers.length + losers.length === 0 ? (
             <p className="py-6 text-sm text-muted-foreground">
               No price changes in this range.
@@ -375,12 +448,20 @@ export function Portfolio({
 
 /** How much of the total rests on 2+ sellers vs one person's asking price. */
 /** One objekt worth knowing about, under the headline. */
+// Short labels for the legend and change rows; the tooltip says each day's
+// value as a sentence.
 const LINES = {
-  wallet: { label: "Your wallet", color: SLOT[0], dashed: false },
+  wallet: {
+    label: "Your wallet",
+    color: SLOT[0],
+    dashed: false,
+    sentence: (value: string) => `Your wallet: ${value}`,
+  },
   today: {
-    label: "Today's transferable objekts",
+    label: "Current collection",
     color: SLOT[1],
     dashed: false,
+    sentence: (value: string) => `Current collection: ${value}`,
   },
 };
 
@@ -404,8 +485,9 @@ function AboutLines({
         </p>
       )}
       <p>
-        <strong>Today's transferable objekts</strong>: the ones you have now, as
-        if you'd had them all along. Only price changes move it.
+        <strong>Current collection</strong>: what the transferable objekts you
+        have now would have been worth each day, as if you'd had them all along.
+        Only price changes move it.
       </p>
       {both && <p>The gap between them comes from your trades.</p>}
       {!both && (

@@ -159,11 +159,12 @@ describe("seasonRank", () => {
 });
 
 describe("collection page tabs", () => {
-  it("opens Objekts unless the URL asks for Progress", () => {
+  it("opens Value unless the URL asks for Progress", () => {
     const view = (pathname: string, query: string) =>
       collectionView(pathname, new URLSearchParams(query));
-    assert.equal(view("/@nick", ""), "objekts");
-    assert.equal(view("/@nick", "view=objekts&q=jw"), "objekts");
+    assert.equal(view("/@nick", ""), "value");
+    // Value replaced the Objekts tab; old links still land on it.
+    assert.equal(view("/@nick", "view=objekts&q=jw"), "value");
     // The browser shows /@nick/grids; the server sees the rewrite's param.
     assert.equal(view("/@nick/grids", ""), "progress");
     assert.equal(view("/collection/nick", "view=progress"), "progress");

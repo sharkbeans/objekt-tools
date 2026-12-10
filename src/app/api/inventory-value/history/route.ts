@@ -4,18 +4,18 @@ import {
   HISTORY_RANGES,
   PRICED_TIERS,
   type WalletHistoryRequest,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
+import { inventoryValueRateLimit } from "@/lib/inventory-value-rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const MAX_ITEMS = 5000;
 
-// POST /api/dev/inventory-value/history  { range, items: [{ slug, owned, tier }], address? }
-// Dev only: a wallet's value per day from objekt.top's per-collection history.
+// POST /api/inventory-value/history  { range, items: [{ slug, owned, tier }], address? }
+// A wallet's value per day from objekt.top's per-collection history.
 export async function POST(request: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  const limited = await inventoryValueRateLimit(request, "history");
+  if (limited) return limited;
   const body = (await request
     .json()
     .catch(() => null)) as WalletHistoryRequest | null;

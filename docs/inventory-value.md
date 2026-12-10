@@ -4,21 +4,25 @@ What a Cosmo wallet is worth, priced from objekt.top's public market
 listings. Like the inventory value sites for Steam, but built so a single
 seller can't inflate everyone's number.
 
-**Status:** dev-only prototype. Every route 404s in production. Don't ship
-it until objekt.top's owner explicitly OKs using their API for it. They have
-asked which endpoints we use (list below), but haven't said yes yet. We also
-asked whether it's on their own roadmap.
+**Status:** objekt.top's owner has OK'd using their API for this (December
+2026). It ships as the **Value** tab on a collector's page (`/@nick`, the
+default tab; it replaced the Objekts tab, and `?view=objekts` links open it),
+and as the "Worth" chip on the home page's Grids panel. The concept pages
+under `/dev/inventory-value` stay dev-only.
 
 ## Where things are
 
 | Path | What |
 |---|---|
-| `src/lib/dev/inventory-value.ts` | Server side: market snapshot, wallet valuation, fair-value rules, price history |
-| `src/app/api/dev/inventory-value/route.ts` | `GET ?nickname=`: values a wallet |
-| `src/app/api/dev/inventory-value/history/route.ts` | `POST {range, items}`: the wallet's value per day |
-| `src/app/api/dev/inventory-value/detail/route.ts` | `GET ?slug=`: one collection's stats, cheapest listings, 30d history |
+| `src/lib/inventory-value.ts` | Server side: market snapshot, wallet valuation, fair-value rules, price history, `priceCollections` |
+| `src/lib/inventory-value-rate-limit.ts` | Per-minute budgets for the API below |
+| `src/app/api/inventory-value/route.ts` | `GET ?nickname=`: values a wallet |
+| `src/app/api/inventory-value/history/route.ts` | `POST {range, items}`: the wallet's value per day |
+| `src/app/api/inventory-value/detail/route.ts` | `GET ?slug=`: one collection's stats, cheapest listings, 30d history |
+| `src/app/api/inventory-value/rates/route.ts` | `GET`: USD value of each currency |
+| `src/components/inventory-value/` | The UI: `value-tab.tsx` (the collection page's tab), `portfolio.tsx` (concept A, with the binder inside), skeleton and placeholders |
 | `src/app/dev/inventory-value/` | Debug table (`/dev/inventory-value`), every number visible |
-| `src/app/dev/inventory-value/concepts/` | The UI concepts (`/dev/inventory-value/concepts?nick=…`) |
+| `src/app/dev/inventory-value/concepts/` | The concepts side by side (`/dev/inventory-value/concepts?nick=…`), incl. C, the share card |
 | `src/app/dev/inventory-value/og/route.tsx` | The share card as a 1200×630 link-preview image (`?nick=…`) |
 
 Adds `chart.js` and `react-chartjs-2`.

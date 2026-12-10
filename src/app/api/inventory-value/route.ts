@@ -4,18 +4,19 @@ import {
   resolveNickname,
   validateNickname,
 } from "@/lib/cosmo/resolve-nickname";
-import { valueWallet } from "@/lib/dev/inventory-value";
 import { describeError } from "@/lib/indexer-fallback";
+import { valueWallet } from "@/lib/inventory-value";
+import { inventoryValueRateLimit } from "@/lib/inventory-value-rate-limit";
+import { IndexerUnavailableError } from "@/lib/owned-objekt-list";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/dev/inventory-value?nickname=[&fresh=1]
-// Dev only: a wallet priced against objekt.top's market listings. Cached
+// GET /api/inventory-value?nickname=[&fresh=1]
+// A wallet priced against objekt.top's market listings. Cached
 // per wallet for a few minutes; fresh=1 values it again.
 export async function GET(request: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+  const limited = await inventoryValueRateLimit(request, "wallet");
+  if (limited) return limited;
 
   const nickname = request.nextUrl.searchParams.get("nickname")?.trim() ?? "";
   if (!nickname || !validateNickname(nickname)) {
@@ -49,6 +50,14 @@ export async function GET(request: NextRequest) {
     const fresh = request.nextUrl.searchParams.get("fresh") === "1";
     return NextResponse.json(await valueWallet(nickname, address, { fresh }));
   } catch (error) {
+    // Our own indexer, not the market: say so, so the page doesn't blame
+    // objekt.top for it.
+    if (error instanceof IndexerUnavailableError) {
+      return NextResponse.json(
+        { error: "Objekt data is unavailable", code: "indexer_unavailable" },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       { error: `Could not value wallet: ${describeError(error)}` },
       { status: 502 },

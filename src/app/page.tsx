@@ -52,8 +52,8 @@ const copy: HomeCopy = {
   },
   grids: {
     word: "Grids",
-    title: "Check collections & grids",
-    body: "Check your collection and grid progress.",
+    title: "Check grids & value",
+    body: "See your grid progress and what your objekts are worth.",
     searchPlaceholder: "Cosmo nickname",
     searchButton: "Search",
     linkPrompt: "Your own account?",

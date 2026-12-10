@@ -13,7 +13,7 @@ import {
 } from "@/lib/owned-objekt-params";
 
 const API = "https://objekt.top/api/v1";
-const USER_AGENT = "objekt.my (+https://objekt.my; dev market research)";
+const USER_AGENT = "objekt.my (+https://objekt.my; inventory value)";
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 
 // Fair value rules. One seller must not be able to set everyone's value:
@@ -226,6 +226,31 @@ function tierFor(entry: MarketEntry | undefined): ValueTier {
  * Valued wallets by address, so a refresh doesn't walk the wallet again
  * (78k objekts take ~5s). In memory like the market snapshot: dev only.
  */
+/**
+ * The counted price (USD) of each collection, by collectionId ("Divine02
+ * HaYeon 306Z"), under the same fair-value rules as a wallet: 3+ listings
+ * and the peer ceiling. A collection that wouldn't be counted is left out.
+ */
+export async function priceCollections(
+  collectionIds: readonly string[],
+): Promise<Map<string, number>> {
+  const snap = await getSnapshot();
+  const prices = new Map<string, number>();
+  for (const id of collectionIds) {
+    const slug = snap.slugByCollectionId.get(id);
+    const entry = slug ? snap.market.get(slug) : undefined;
+    const tier = tierFor(entry);
+    if (!slug || entry?.minPrice == null) continue;
+    if (tier !== "liquid" && tier !== "thin") continue;
+    const cap = snap.capBySlug.get(slug);
+    prices.set(
+      id,
+      cap === undefined ? entry.minPrice : Math.min(entry.minPrice, cap),
+    );
+  }
+  return prices;
+}
+
 const WALLET_TTL_MS = 10 * 60 * 1000;
 /** Big wallets are several MB each, so keep only the latest few. */
 const WALLET_CACHE_MAX = 20;

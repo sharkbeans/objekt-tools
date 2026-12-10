@@ -20,7 +20,7 @@ import type {
   PricedTier,
   ValuedCollection,
   WalletHistoryResponse,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 
 ChartJS.register(
   BarElement,
@@ -311,7 +311,7 @@ function History({ collections }: { collections: ValuedCollection[] }) {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch("/api/dev/inventory-value/history", {
+        const response = await fetch("/api/inventory-value/history", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ range, items }),

@@ -2,20 +2,29 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Binder } from "@/components/inventory-value/binder";
+import { CollectionDialogProvider } from "@/components/inventory-value/collection-dialog";
+import {
+  CurrencyProvider,
+  CurrencySelect,
+  useMoney,
+} from "@/components/inventory-value/currency";
+import { derive } from "@/components/inventory-value/derive";
+import type { CurrencyCode } from "@/components/inventory-value/money";
+import { Portfolio } from "@/components/inventory-value/portfolio";
+import {
+  type ConceptId,
+  ConceptSkeleton,
+  Reveal,
+} from "@/components/inventory-value/skeleton";
+import { ValuedAt } from "@/components/inventory-value/valued-at";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { InventoryValueResponse } from "@/lib/dev/inventory-value";
+import type { InventoryValueResponse } from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
-import { Binder } from "./binder";
-import { CollectionDialogProvider } from "./collection-dialog";
-import { CurrencyProvider, CurrencySelect, useMoney } from "./currency";
-import { derive } from "./derive";
-import type { CurrencyCode } from "./money";
-import { Portfolio } from "./portfolio";
 import { ShareCard } from "./share-card";
-import { ConceptSkeleton, Reveal } from "./skeleton";
 
-export type ConceptId = "portfolio" | "binder" | "share";
+export type { ConceptId };
 
 const CONCEPTS: { id: ConceptId; label: string; blurb: string }[] = [
   {
@@ -77,7 +86,7 @@ function ConceptsPage({
     );
     try {
       const response = await fetch(
-        `/api/dev/inventory-value?nickname=${encodeURIComponent(name)}${fresh ? "&fresh=1" : ""}`,
+        `/api/inventory-value?nickname=${encodeURIComponent(name)}${fresh ? "&fresh=1" : ""}`,
       );
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);
@@ -182,43 +191,5 @@ function ConceptsPage({
         </Reveal>
       )}
     </div>
-  );
-}
-
-/**
- * How old the numbers are: the server keeps a valued wallet for a few
- * minutes, so a reload can show a cached result. Refresh values it again.
- */
-function ValuedAt({
-  at,
-  refreshing,
-  onRefresh,
-}: {
-  at: string;
-  refreshing: boolean;
-  onRefresh: () => void;
-}) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  const minutes = Math.floor((now - new Date(at).getTime()) / 60_000);
-  return (
-    <p className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
-      {refreshing
-        ? "Refreshing…"
-        : minutes < 1
-          ? "Valued just now"
-          : `Valued ${minutes} min ago`}
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={refreshing}
-        className="underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-      >
-        Refresh
-      </button>
-    </p>
   );
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type {
   InventoryValueResponse,
   ValuedCollection,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
 import { useMoney } from "./currency";

@@ -6,7 +6,7 @@ import type {
   ValuedCollection,
   ValueTier,
   WalletHistoryResponse,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 
 // Dark steps of the reference palette: categorical slots in fixed order,
 // status colors kept apart for up/down.

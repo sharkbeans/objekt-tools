@@ -432,6 +432,37 @@
     0 20px 44px rgb(0 0 0 / 0.65);
 }
 
+/* The board's market value, in the panel's top corner, off the tilted
+   table so it reads straight. Counts up as the cards land. */
+.worth {
+  position: absolute;
+  top: clamp(1.25rem, 2.4vw, 2rem);
+  left: clamp(1.25rem, 2.4vw, 2rem);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 3px;
+  padding: 0.5rem 0.75rem 0.5625rem;
+  background: rgb(0 0 0 / 0.72);
+  backdrop-filter: blur(6px);
+}
+.worthLabel {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a9a9a;
+}
+.worthValue {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- other tools: screenshot tiles ---------- */
 /* The row takes whatever height the steps leave, so the screen always ends
    at the bottom of the window. Each tile is a screenshot of the tool in

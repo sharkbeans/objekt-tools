@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import { SERIES, ValueChart } from "@/components/inventory-value/value-chart";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type {
@@ -8,8 +9,7 @@ import type {
   InventoryValueResponse,
   ValuedCollection,
   ValueTier,
-} from "@/lib/dev/inventory-value";
-import { SERIES, ValueChart } from "./value-chart";
+} from "@/lib/inventory-value";
 
 const TIERS: { tier: ValueTier; label: string; hint: string }[] = [
   { tier: "liquid", label: "Liquid", hint: "5+ listings with a priced floor" },
@@ -73,7 +73,7 @@ export function InventoryValueDebug() {
     setPage(0);
     try {
       const response = await fetch(
-        `/api/dev/inventory-value?nickname=${encodeURIComponent(name)}`,
+        `/api/inventory-value?nickname=${encodeURIComponent(name)}`,
       );
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);
@@ -417,7 +417,7 @@ function fetchDetail(slug: string) {
   let promise = detailCache.get(slug);
   if (!promise) {
     promise = fetch(
-      `/api/dev/inventory-value/detail?slug=${encodeURIComponent(slug)}`,
+      `/api/inventory-value/detail?slug=${encodeURIComponent(slug)}`,
     ).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);

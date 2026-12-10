@@ -4,6 +4,21 @@ import { ImageResponse } from "next/og";
 import { type NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import {
+  CONFIDENCE,
+  type Derived,
+  DOWN,
+  derive,
+  OTHER,
+  SLOT,
+  UP,
+} from "@/components/inventory-value/derive";
+import {
+  asCurrency,
+  type Money,
+  money,
+  totalFontSize,
+} from "@/components/inventory-value/money";
+import {
   resolveNickname,
   validateNickname,
 } from "@/lib/cosmo/resolve-nickname";
@@ -15,22 +30,7 @@ import {
   type ValuedCollection,
   type ValueTier,
   valueWallet,
-} from "@/lib/dev/inventory-value";
-import {
-  CONFIDENCE,
-  type Derived,
-  DOWN,
-  derive,
-  OTHER,
-  SLOT,
-  UP,
-} from "../concepts/derive";
-import {
-  asCurrency,
-  type Money,
-  money,
-  totalFontSize,
-} from "../concepts/money";
+} from "@/lib/inventory-value";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

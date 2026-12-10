@@ -18,7 +18,7 @@ import {
 import type {
   CollectionMarketDetail,
   ValuedCollection,
-} from "@/lib/dev/inventory-value";
+} from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
 import { CONFIDENCE, SLOT } from "./derive";
@@ -55,7 +55,7 @@ export function CollectionDialogProvider({
       <Dialog open={open} onOpenChange={setOpen}>
         {/* Kept after closing so the exit animation has content. */}
         {current && (
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl lg:max-w-5xl">
             <CollectionDetail c={current} nickname={nickname} />
           </DialogContent>
         )}
@@ -91,7 +91,7 @@ function fetchDetail(slug: string) {
   let promise = detailCache.get(slug);
   if (!promise) {
     promise = fetch(
-      `/api/dev/inventory-value/detail?slug=${encodeURIComponent(slug)}`,
+      `/api/inventory-value/detail?slug=${encodeURIComponent(slug)}`,
     ).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);
@@ -140,121 +140,140 @@ function CollectionDetail({
   const { detail, error } = useDetail(c.slug);
   const serials = [...c.serials].sort((a, b) => a.serial - b.serial);
 
-  return (
-    <div className="min-w-0 space-y-5">
-      {/* Header */}
-      <div className="flex gap-4">
-        {/* biome-ignore lint/performance/noImgElement: dev-only, remote Cosmo images */}
-        <img
-          src={c.frontImage || c.thumbnailImage}
-          alt={shortName(c)}
-          className="aspect-[5.5/8.5] w-28 shrink-0 rounded-[6px] object-cover sm:w-36"
-          style={{
-            boxShadow: c.counted
-              ? `0 0 0 2px ${CONFIDENCE[c.tier].color}`
-              : undefined,
-          }}
-        />
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="space-y-1 pr-6">
-            <DialogTitle className="text-xl font-bold tracking-[-0.02em]">
-              {shortName(c)}
-            </DialogTitle>
-            <DialogDescription>
-              {c.artist} · {c.season} · {c.class} ·{" "}
-              {c.onOffline === "online" ? "Digital" : "Physical"}
-            </DialogDescription>
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <ConfidenceBars tier={c.tier} withLabel />
-              {CONFIDENCE[c.tier].hint}
-            </p>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-            <Fact
-              k={c.counted ? "Your value" : "Not counted"}
-              v={
-                c.counted
-                  ? usd(c.valueUsd)
-                  : c.naiveValueUsd !== null
-                    ? `asks ${usd(c.naiveValueUsd)}`
-                    : "—"
-              }
-              strong
-            />
-            <Fact
-              k="Price each"
-              v={usd(c.priceUsd)}
-              sub={c.capped ? `held from ${usd(c.floorUsd)}` : undefined}
-            />
-            <Fact
-              k="You own"
-              v={`${c.owned} ${c.owned === 1 ? "copy" : "copies"}`}
-              sub="transferable"
-            />
-          </dl>
-        </div>
-      </div>
-
-      {c.capped && c.capUsd !== null && (
-        <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          The cheapest listing asks {usd(c.floorUsd)}, more than 20× what
-          similar objekts sell for, so it's counted at {usd(c.capUsd)}.
-        </p>
-      )}
-
-      {/* Serials */}
-      {serials.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-sm font-semibold">
-            Your serials
-            {c.copiesInExistence !== null && (
-              <span className="font-normal text-muted-foreground">
-                {" "}
-                of {c.copiesInExistence.toLocaleString()} minted
-              </span>
-            )}
-          </h3>
-          <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-            {serials.map((s) => (
-              <span
-                key={`${s.serial}-${s.estimated}`}
-                title={s.estimated ? "Estimated serial" : undefined}
-                className="rounded-[4px] bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums"
-              >
-                {s.estimated ? "~" : ""}#{s.serial}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Market */}
-      {!c.slug ? (
+  const market = (part: MarketPart) =>
+    !c.slug ? (
+      part === "summary" && (
         <p className="text-sm text-muted-foreground">
           This collection isn't on objekt.top, so there's no market data.
         </p>
-      ) : error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : !detail ? (
+      )
+    ) : error ? (
+      part === "summary" && <p className="text-sm text-destructive">{error}</p>
+    ) : !detail ? (
+      part === "summary" ? (
         <div className="space-y-3">
           <div className="h-16 animate-pulse rounded-md bg-muted/50" />
           <div className="h-40 animate-pulse rounded-md bg-muted/50" />
         </div>
       ) : (
-        <Market c={c} detail={detail} nickname={nickname} />
-      )}
+        <div className="h-72 animate-pulse rounded-lg bg-muted/50" />
+      )
+    ) : (
+      <Market c={c} detail={detail} nickname={nickname} part={part} />
+    );
+
+  // Wide screens: the objekt and the market's numbers side by side, then the
+  // order book across the bottom, so the whole dialog fits without scrolling.
+  return (
+    <div className="min-w-0 space-y-5">
+      <div className="grid gap-5 lg:grid-cols-2 lg:gap-x-8">
+        <div className="min-w-0 space-y-5">
+          {/* Header */}
+          <div className="flex gap-4">
+            {/* biome-ignore lint/performance/noImgElement: dev-only, remote Cosmo images */}
+            <img
+              src={c.frontImage || c.thumbnailImage}
+              alt={shortName(c)}
+              className="aspect-[5.5/8.5] w-28 shrink-0 rounded-[6px] object-cover sm:w-36"
+              style={{
+                boxShadow: c.counted
+                  ? `0 0 0 2px ${CONFIDENCE[c.tier].color}`
+                  : undefined,
+              }}
+            />
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="space-y-1 pr-6">
+                <DialogTitle className="text-xl font-bold tracking-[-0.02em]">
+                  {shortName(c)}
+                </DialogTitle>
+                <DialogDescription>
+                  {c.artist} · {c.season} · {c.class} ·{" "}
+                  {c.onOffline === "online" ? "Digital" : "Physical"}
+                </DialogDescription>
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <ConfidenceBars tier={c.tier} withLabel />
+                  {CONFIDENCE[c.tier].hint}
+                </p>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+                <Fact
+                  k={c.counted ? "Your value" : "Not counted"}
+                  v={
+                    c.counted
+                      ? usd(c.valueUsd)
+                      : c.naiveValueUsd !== null
+                        ? `asks ${usd(c.naiveValueUsd)}`
+                        : "—"
+                  }
+                  strong
+                />
+                <Fact
+                  k="Price each"
+                  v={usd(c.priceUsd)}
+                  sub={c.capped ? `held from ${usd(c.floorUsd)}` : undefined}
+                />
+                <Fact
+                  k="You own"
+                  v={`${c.owned} ${c.owned === 1 ? "copy" : "copies"}`}
+                  sub="transferable"
+                />
+              </dl>
+            </div>
+          </div>
+
+          {c.capped && c.capUsd !== null && (
+            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              The cheapest listing asks {usd(c.floorUsd)}, more than 20× what
+              similar objekts sell for, so it's counted at {usd(c.capUsd)}.
+            </p>
+          )}
+
+          {/* Serials */}
+          {serials.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">
+                Your serials
+                {c.copiesInExistence !== null && (
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    of {c.copiesInExistence.toLocaleString()} minted
+                  </span>
+                )}
+              </h3>
+              <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                {serials.map((s) => (
+                  <span
+                    key={`${s.serial}-${s.estimated}`}
+                    title={s.estimated ? "Estimated serial" : undefined}
+                    className="rounded-[4px] bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums"
+                  >
+                    {s.estimated ? "~" : ""}#{s.serial}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+        <div className="min-w-0 space-y-5">{market("summary")}</div>
+      </div>
+      {market("book")}
     </div>
   );
 }
+
+/** The market's numbers and chart, or its order book and listings. */
+type MarketPart = "summary" | "book";
 
 function Market({
   c,
   detail,
   nickname,
+  part,
 }: {
   c: ValuedCollection;
   detail: CollectionMarketDetail;
   nickname: string;
+  part: MarketPart;
 }) {
   const { format: usd, native, code } = useMoney();
   const { stats, history } = detail;
@@ -273,6 +292,62 @@ function Market({
   const book = orderBook(detail, usd);
   const slug = c.slug ?? "";
 
+  if (part === "summary") {
+    return (
+      <>
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Market on objekt.top</h3>
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-3 text-sm sm:grid-cols-6">
+            <Fact k="Floor" v={usd(stats.floorPrice)} />
+            <Fact k="Median" v={usd(stats.medianPrice)} />
+            <Fact k="Highest" v={usd(stats.maxPrice)} />
+            <Fact k="Listings" v={stats.total.toLocaleString()} />
+            <Fact k="Sellers" v={stats.sellers.toLocaleString()} />
+            <Fact
+              k="Listed"
+              v={listed === null ? "—" : `${(listed * 100).toFixed(1)}%`}
+              sub="of minted"
+            />
+          </dl>
+        </section>
+
+        {history.length > 1 && (
+          <section className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-sm font-semibold">Last 30 days</h3>
+              <p className="flex items-center gap-3 text-xs text-muted-foreground">
+                <Key color={SLOT[0]} label="Floor" />
+                <Key color={SLOT[1]} label="Median" dashed />
+                {floorChange !== null && (
+                  <span className="tabular-nums">
+                    floor {floorChange >= 0 ? "+" : "−"}
+                    {Math.abs(floorChange * 100).toFixed(0)}%
+                  </span>
+                )}
+              </p>
+            </div>
+            <ValueLine
+              height={160}
+              dates={history.map((p) => p.date)}
+              lines={[
+                {
+                  label: "Floor",
+                  data: history.map((p) => p.floorUsd),
+                  color: SLOT[0],
+                },
+                {
+                  label: "Median",
+                  data: history.map((p) => p.medianUsd),
+                  color: SLOT[1],
+                  dashed: true,
+                },
+              ]}
+            />
+          </section>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {/* Panels share rows (subgrid), so both buttons sit on one line. */}
@@ -343,58 +418,6 @@ function Market({
           footer={`You own ${c.owned} ${c.owned === 1 ? "copy" : "copies"}. Nobody posts prices to buy, only lists of what they want.`}
         />
       </div>
-
-      <section className="space-y-2">
-        <h3 className="text-sm font-semibold">Market on objekt.top</h3>
-        <dl className="grid grid-cols-3 gap-x-4 gap-y-3 text-sm sm:grid-cols-6">
-          <Fact k="Floor" v={usd(stats.floorPrice)} />
-          <Fact k="Median" v={usd(stats.medianPrice)} />
-          <Fact k="Highest" v={usd(stats.maxPrice)} />
-          <Fact k="Listings" v={stats.total.toLocaleString()} />
-          <Fact k="Sellers" v={stats.sellers.toLocaleString()} />
-          <Fact
-            k="Listed"
-            v={listed === null ? "—" : `${(listed * 100).toFixed(1)}%`}
-            sub="of minted"
-          />
-        </dl>
-      </section>
-
-      {history.length > 1 && (
-        <section className="space-y-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="text-sm font-semibold">Last 30 days</h3>
-            <p className="flex items-center gap-3 text-xs text-muted-foreground">
-              <Key color={SLOT[0]} label="Floor" />
-              <Key color={SLOT[1]} label="Median" dashed />
-              {floorChange !== null && (
-                <span className="tabular-nums">
-                  floor {floorChange >= 0 ? "+" : "−"}
-                  {Math.abs(floorChange * 100).toFixed(0)}%
-                </span>
-              )}
-            </p>
-          </div>
-          <ValueLine
-            height={160}
-            dates={history.map((p) => p.date)}
-            lines={[
-              {
-                label: "Floor",
-                data: history.map((p) => p.floorUsd),
-                color: SLOT[0],
-              },
-              {
-                label: "Median",
-                data: history.map((p) => p.medianUsd),
-                color: SLOT[1],
-                dashed: true,
-              },
-            ]}
-          />
-        </section>
-      )}
-
       {listings.length > 0 && (
         <details className="group space-y-2">
           <summary className="cursor-pointer text-sm font-semibold select-none">
