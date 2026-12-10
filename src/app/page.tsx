@@ -10,6 +10,7 @@ import listsTile from "@/components/home/tiles/lists.webp";
 import objektifyTile from "@/components/home/tiles/objektify.webp";
 import proofshotTile from "@/components/home/tiles/proofshot.webp";
 import spinTile from "@/components/home/tiles/spin.webp";
+import valueTile from "@/components/home/tiles/value.webp";
 import { rootUrl, sectionHref } from "@/lib/sections";
 
 const description =
@@ -96,6 +97,19 @@ const tools: HomeTool[] = [
     href: sectionHref("/spin"),
     image: spinTile,
   },
+  // Dev-only until the inventory value page ships: its route 404s in
+  // production (see docs/inventory-value.md), so the tile stays out there.
+  ...(process.env.NODE_ENV === "production"
+    ? []
+    : [
+        {
+          id: "value",
+          label: "Inventory Value",
+          description: "See what your objekts are worth.",
+          href: sectionHref("/dev/inventory-value/concepts"),
+          image: valueTile,
+        },
+      ]),
 ];
 
 export default function HomePage() {
