@@ -191,6 +191,8 @@ export type ValuedCollection = OwnedCollectionInfo & {
 export type InventoryValueResponse = {
   nickname: string;
   address: string;
+  /** When this wallet was walked and priced; older on a cache hit. */
+  valuedAt: string;
   marketFetchedAt: string;
   totals: {
     /** Transferable objekts, the only ones valued. */
@@ -220,7 +222,54 @@ function tierFor(entry: MarketEntry | undefined): ValueTier {
   return "liquid";
 }
 
+/**
+ * Valued wallets by address, so a refresh doesn't walk the wallet again
+ * (78k objekts take ~5s). In memory like the market snapshot: dev only.
+ */
+const WALLET_TTL_MS = 10 * 60 * 1000;
+/** Big wallets are several MB each, so keep only the latest few. */
+const WALLET_CACHE_MAX = 20;
+const walletCache = new Map<
+  string,
+  { valuedAt: number; promise: Promise<InventoryValueResponse> }
+>();
+
+/**
+ * A wallet priced against objekt.top, cached for WALLET_TTL_MS. `fresh`
+ * skips the cache (the page's Refresh). Concurrent calls share one run.
+ */
 export async function valueWallet(
+  nickname: string,
+  address: string,
+  { fresh = false }: { fresh?: boolean } = {},
+): Promise<InventoryValueResponse> {
+  const key = address.toLowerCase();
+  const hit = walletCache.get(key);
+  if (!fresh && hit && Date.now() - hit.valuedAt < WALLET_TTL_MS) {
+    // Re-insert so the Map's order stays least recently used first.
+    walletCache.delete(key);
+    walletCache.set(key, hit);
+    return { ...(await hit.promise), nickname };
+  }
+  const entry = {
+    valuedAt: Date.now(),
+    promise: computeWallet(nickname, address),
+  };
+  walletCache.delete(key);
+  walletCache.set(key, entry);
+  while (walletCache.size > WALLET_CACHE_MAX) {
+    const oldest = walletCache.keys().next().value;
+    if (oldest === undefined) break;
+    walletCache.delete(oldest);
+  }
+  // A failed run isn't cached: the next request tries again.
+  entry.promise.catch(() => {
+    if (walletCache.get(key) === entry) walletCache.delete(key);
+  });
+  return entry.promise;
+}
+
+async function computeWallet(
   nickname: string,
   address: string,
 ): Promise<InventoryValueResponse> {
@@ -318,6 +367,7 @@ export async function valueWallet(
   return {
     nickname,
     address,
+    valuedAt: new Date().toISOString(),
     marketFetchedAt: new Date(snap.fetchedAt).toISOString(),
     totals: {
       objekts: objektCount,
@@ -363,9 +413,14 @@ export type CollectionMarketDetail = {
     medianUsd: number;
     listingCount: number;
   }[];
+  /** Trade posts that offer (have) or want it; null when that call failed. */
+  tradePosts: { have: number; want: number } | null;
 };
 
-/** One collection's stats, cheapest listings and 30-day history, uncached. */
+/**
+ * One collection's stats, cheapest 100 listings, 30-day history and trade
+ * post counts, uncached.
+ */
 export async function getCollectionMarketDetail(
   slug: string,
 ): Promise<CollectionMarketDetail> {
@@ -376,14 +431,18 @@ export async function getCollectionMarketDetail(
   > & {
     list?: { profile?: { nickname?: string | null } | null } | null;
   };
-  const [stats, listings, history] = await Promise.all([
+  const [stats, listings, history, tradePosts] = await Promise.all([
     getJson<CollectionMarketDetail["stats"]>(`/market/${encoded}/stats`),
     getJson<{ items: RawListing[] }>(
-      `/market/${encoded}/listings?sortBy=price&sortDir=asc&limit=50`,
+      `/market/${encoded}/listings?sortBy=price&sortDir=asc&limit=100`,
     ),
     getJson<{ points: CollectionMarketDetail["history"] }>(
       `/market/${encoded}/history?range=30d`,
     ),
+    // Extra context only: the dialog still works without it.
+    getJson<{ have: number; want: number }>(
+      `/trade/collections/${encoded}/post-counts`,
+    ).catch(() => null),
   ]);
   return {
     stats,
@@ -399,6 +458,7 @@ export async function getCollectionMarketDetail(
       createdAt: item.createdAt,
     })),
     history: history.points,
+    tradePosts,
   };
 }
 

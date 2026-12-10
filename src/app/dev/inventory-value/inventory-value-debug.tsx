@@ -455,7 +455,7 @@ function Detail({ slug }: { slug: string }) {
     <div className="grid gap-4 text-xs md:grid-cols-[16rem_1fr]">
       <div className="space-y-1">
         <Row k="Listings (all)" v={detail.stats.total} />
-        <Row k="Priced listings (cheapest 50)" v={priced.length} />
+        <Row k="Priced listings (cheapest 100)" v={priced.length} />
         <Row
           k="Sellers (all / priced)"
           v={`${detail.stats.sellers} / ${sellers}`}

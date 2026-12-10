@@ -17,6 +17,7 @@ import {
   useWalletHistory,
   ValueLine,
 } from "./shared";
+import { SpinningNumber } from "./spinning-number";
 
 /**
  * Concept C, "Share card": one 1200×630 image people post, the way Steam
@@ -74,7 +75,7 @@ export function ShareCard({
               {data.nickname}
             </p>
             <p className="text-[104px] leading-none font-extrabold tracking-[-0.05em] text-white tabular-nums">
-              {usd(d.totalUsd)}
+              <SpinningNumber value={usd(d.totalUsd)} />
             </p>
             <p className="mt-3 text-lg text-white/60">
               {data.totals.objekts.toLocaleString()} objekts ·{" "}

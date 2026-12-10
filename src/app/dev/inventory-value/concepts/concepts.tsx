@@ -7,9 +7,11 @@ import { Input } from "@/components/ui/input";
 import type { InventoryValueResponse } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
+import { CollectionDialogProvider } from "./collection-dialog";
 import { derive } from "./derive";
 import { Portfolio } from "./portfolio";
 import { ShareCard } from "./share-card";
+import { ConceptSkeleton, Reveal } from "./skeleton";
 
 export type ConceptId = "portfolio" | "binder" | "share";
 
@@ -45,13 +47,19 @@ export function Concepts({
   const [loading, setLoading] = useState(false);
   const d = useMemo(() => (data ? derive(data) : null), [data]);
 
-  const load = useCallback(async (name: string) => {
+  const [loadingName, setLoadingName] = useState(initialNickname);
+  const load = useCallback(async (name: string, fresh = false) => {
     if (!name) return;
     setLoading(true);
+    setLoadingName(name);
     setError(null);
+    // Another wallet: show the skeleton, not the last wallet's numbers.
+    setData((prev) =>
+      prev && prev.nickname.toLowerCase() === name.toLowerCase() ? prev : null,
+    );
     try {
       const response = await fetch(
-        `/api/dev/inventory-value?nickname=${encodeURIComponent(name)}`,
+        `/api/dev/inventory-value?nickname=${encodeURIComponent(name)}${fresh ? "&fresh=1" : ""}`,
       );
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);
@@ -129,18 +137,67 @@ export function Concepts({
       </nav>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
-      {loading && !data && (
-        <p className="py-16 text-center text-sm text-muted-foreground">
-          Valuing wallet…
-        </p>
-      )}
-      {data && d && (
-        <>
-          {concept === "portfolio" && <Portfolio data={data} d={d} />}
-          {concept === "binder" && <Binder data={data} d={d} />}
-          {concept === "share" && <ShareCard data={data} d={d} />}
-        </>
+      {(data || loading) && (
+        <Reveal
+          ready={!!(data && d)}
+          skeleton={
+            <ConceptSkeleton concept={concept} nickname={loadingName} />
+          }
+        >
+          {data && d && (
+            <div className="space-y-3">
+              <ValuedAt
+                at={data.valuedAt}
+                refreshing={loading}
+                onRefresh={() => void load(data.nickname, true)}
+              />
+              <CollectionDialogProvider nickname={data.nickname}>
+                {concept === "portfolio" && <Portfolio data={data} d={d} />}
+                {concept === "binder" && <Binder data={data} d={d} />}
+                {concept === "share" && <ShareCard data={data} d={d} />}
+              </CollectionDialogProvider>
+            </div>
+          )}
+        </Reveal>
       )}
     </div>
+  );
+}
+
+/**
+ * How old the numbers are: the server keeps a valued wallet for a few
+ * minutes, so a reload can show a cached result. Refresh values it again.
+ */
+function ValuedAt({
+  at,
+  refreshing,
+  onRefresh,
+}: {
+  at: string;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = Math.floor((now - new Date(at).getTime()) / 60_000);
+  return (
+    <p className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
+      {refreshing
+        ? "Refreshing…"
+        : minutes < 1
+          ? "Valued just now"
+          : `Valued ${minutes} min ago`}
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={refreshing}
+        className="underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+      >
+        Refresh
+      </button>
+    </p>
   );
 }

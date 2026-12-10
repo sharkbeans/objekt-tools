@@ -10,8 +10,15 @@ import {
   PointElement,
   Tooltip,
 } from "chart.js";
+import { InfoIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
+import {
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  Tooltip as UiTooltip,
+} from "@/components/ui/tooltip";
 import type {
   HistoryRange,
   PricedTier,
@@ -33,6 +40,45 @@ ChartJS.register(
 
 export { DOWN, OTHER, SLOT, UP };
 
+/** An (i) that keeps explanations off the page: hover, focus or tap to read. */
+export function InfoTip({
+  label,
+  children,
+  className,
+}: {
+  /** What the tip is about, for screen readers. */
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <TooltipProvider>
+      <UiTooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          type="button"
+          aria-label={label}
+          // Tooltips don't open on tap; toggle so phones can read them too.
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+          className={cn(
+            "inline-flex shrink-0 rounded-full align-middle text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            className,
+          )}
+        >
+          <InfoIcon className="size-3.5" />
+        </TooltipTrigger>
+        <TooltipContent className="w-64 space-y-1.5 text-xs">
+          {children}
+        </TooltipContent>
+      </UiTooltip>
+    </TooltipProvider>
+  );
+}
+
 const TEXT_SECONDARY = "#9c9c9c";
 const GRID = "rgba(255,255,255,0.06)";
 
@@ -46,7 +92,7 @@ export function ConfidenceBars({
   className?: string;
   withLabel?: boolean;
 }) {
-  const { bars, label, hint } = CONFIDENCE[tier];
+  const { bars, label, hint, color } = CONFIDENCE[tier];
   return (
     <span
       className={cn("inline-flex items-center gap-1.5", className)}
@@ -58,14 +104,19 @@ export function ConfidenceBars({
             key={n}
             className={cn(
               "w-[3px] rounded-[1px]",
-              n <= bars ? "bg-foreground" : "bg-foreground/20",
+              n > bars && "bg-current opacity-20",
             )}
-            style={{ height: `${n * 33}%` }}
+            style={{
+              height: `${n * 33}%`,
+              backgroundColor: n <= bars ? color : undefined,
+            }}
           />
         ))}
       </span>
       {withLabel ? (
-        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-xs font-medium" style={{ color }}>
+          {label}
+        </span>
       ) : (
         <span className="sr-only">{label}</span>
       )}

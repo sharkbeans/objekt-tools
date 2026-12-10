@@ -8,11 +8,21 @@ import type {
 } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
-import { type Derived, dailyTotal, type Group, movers, usd } from "./derive";
+import { useOpenCollection } from "./collection-dialog";
+import {
+  type Derived,
+  dailyTotal,
+  type Group,
+  movers,
+  SOLID,
+  THIN,
+  usd,
+} from "./derive";
 import {
   ConfidenceBars,
   Delta,
   DOWN,
+  InfoTip,
   RangeTabs,
   SLOT,
   shortName,
@@ -21,6 +31,7 @@ import {
   useWalletHistory,
   ValueLine,
 } from "./shared";
+import { SpinningNumber } from "./spinning-number";
 
 /**
  * Concept A, "Portfolio": the value as a headline with how sure it is,
@@ -46,6 +57,7 @@ export function Portfolio({
   const gainers = moved.filter((m) => m.impactUsd > 0).slice(0, 5);
   const losers = moved.filter((m) => m.impactUsd < 0).slice(0, 5);
   const [showAll, setShowAll] = useState(false);
+  const openCollection = useOpenCollection();
   const allRef = useRef<HTMLElement>(null);
   const openAll = () => {
     setShowAll(true);
@@ -60,21 +72,31 @@ export function Portfolio({
       <section className="grid gap-6 rounded-lg border border-border bg-card p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <div className="flex flex-col justify-between gap-6">
           <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               {data.nickname}'s inventory
+              <InfoTip label="How the value is worked out">
+                <p>
+                  At today's lowest asking prices, for objekts with 3+ listings.
+                </p>
+              </InfoTip>
             </p>
             <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
-              {usd(d.totalUsd)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              at today's lowest asking prices, for objekts with 3+ listings
+              <SpinningNumber value={usd(d.totalUsd)} />
             </p>
           </div>
           <div className="space-y-3">
             <SureBar d={d} />
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
               <div>
-                <dt className="text-muted-foreground">Same objekts, {range}</dt>
+                <dt className="flex items-center gap-1.5 text-muted-foreground">
+                  Same objekts, {range}
+                  <InfoTip label="About same objekts">
+                    <p>
+                      Only counts objekts that had a price at the start, so new
+                      listings don't look like growth.
+                    </p>
+                  </InfoTip>
+                </dt>
                 <dd className="text-lg font-semibold">
                   <Delta value={change(basket)} />
                 </dd>
@@ -86,10 +108,6 @@ export function Portfolio({
                 </dd>
               </div>
             </dl>
-            <p className="text-xs text-muted-foreground">
-              "Same objekts" only counts objekts that had a price at the start,
-              so new listings don't look like growth.
-            </p>
           </div>
         </div>
         <div className="min-w-0 space-y-3">
@@ -141,7 +159,19 @@ export function Portfolio({
         <Tile
           label="Not counted"
           value={(d.fewListingsObjekts + d.unvaluedObjekts).toLocaleString()}
-          note={`${d.fewListingsObjekts.toLocaleString()} with 1–2 listings · ${d.unvaluedObjekts.toLocaleString()} nobody's selling · ${data.totals.excludedUntransferable.toLocaleString()} non-transferable left out`}
+          note="objekts left out"
+          info={
+            <>
+              <p>
+                {d.fewListingsObjekts.toLocaleString()} with only 1–2 listings
+              </p>
+              <p>{d.unvaluedObjekts.toLocaleString()} nobody's selling</p>
+              <p>
+                {data.totals.excludedUntransferable.toLocaleString()}{" "}
+                non-transferable, left out entirely
+              </p>
+            </>
+          }
         />
       </section>
 
@@ -150,29 +180,37 @@ export function Portfolio({
         <Panel title="Most valuable">
           <ul className="divide-y divide-border">
             {d.top.slice(0, 8).map((c, i) => (
-              <li key={c.collectionId} className="flex items-center gap-3 py-2">
-                <span className="w-4 text-right text-xs text-muted-foreground tabular-nums">
-                  {i + 1}
-                </span>
-                <Thumb c={c} className="w-9" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{shortName(c)}</p>
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {c.class}
-                    <ConfidenceBars tier={c.tier} withLabel />
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold tabular-nums">
-                    {usd(c.valueUsd)}
-                  </p>
-                  {(c.owned > 1 || c.capped) && (
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`}
-                      {c.capped && ` · held from ${usd(c.floorUsd)}`}
+              <li key={c.collectionId} className="py-1">
+                <button
+                  type="button"
+                  onClick={() => openCollection(c)}
+                  className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 px-2 py-1 rounded-md text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                >
+                  <span className="w-4 text-right text-xs text-muted-foreground tabular-nums">
+                    {i + 1}
+                  </span>
+                  <Thumb c={c} className="w-9" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {shortName(c)}
                     </p>
-                  )}
-                </div>
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {c.class}
+                      <ConfidenceBars tier={c.tier} withLabel />
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold tabular-nums">
+                      {usd(c.valueUsd)}
+                    </p>
+                    {(c.owned > 1 || c.capped) && (
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`}
+                        {c.capped && ` · held from ${usd(c.floorUsd)}`}
+                      </p>
+                    )}
+                  </div>
+                </button>
               </li>
             ))}
           </ul>
@@ -189,7 +227,7 @@ export function Portfolio({
         {/* Movers */}
         <Panel
           title={`Biggest moves, ${range}`}
-          aside={h ? `price changes × your copies` : undefined}
+          info={h ? "Price changes × your copies." : undefined}
         >
           {!h ? (
             <p className="py-6 text-sm text-muted-foreground">Loading…</p>
@@ -254,7 +292,7 @@ export function Portfolio({
       {!showAll && (d.fewListings.length > 0 || d.unvalued.length > 0) && (
         <Panel
           title="Not counted"
-          aside="Left out of the total so one seller's price can't set it."
+          info="Left out of the total so one seller's price can't set it."
         >
           {d.fewListings.length > 0 && (
             <>
@@ -263,15 +301,21 @@ export function Portfolio({
               </p>
               <ul className="mb-5 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
                 {d.fewListings.slice(0, 9).map((c) => (
-                  <li key={c.collectionId} className="flex items-center gap-2">
-                    <Thumb c={c} className="w-7" />
-                    <span className="min-w-0 flex-1 truncate text-sm">
-                      {shortName(c)}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      asks {usd(c.floorUsd)} · {c.listings}{" "}
-                      {c.listings === 1 ? "listing" : "listings"}
-                    </span>
+                  <li key={c.collectionId}>
+                    <button
+                      type="button"
+                      onClick={() => openCollection(c)}
+                      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 p-1 rounded-md text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                    >
+                      <Thumb c={c} className="w-7" />
+                      <span className="min-w-0 flex-1 truncate text-sm">
+                        {shortName(c)}
+                      </span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        asks {usd(c.floorUsd)} · {c.listings}{" "}
+                        {c.listings === 1 ? "listing" : "listings"}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -284,9 +328,18 @@ export function Portfolio({
               </p>
               <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
                 {d.unvalued.slice(0, 32).map((c) => (
-                  <div key={c.collectionId} title={shortName(c)}>
-                    <Thumb c={c} className="w-full opacity-50 grayscale" />
-                  </div>
+                  <button
+                    type="button"
+                    key={c.collectionId}
+                    title={shortName(c)}
+                    onClick={() => openCollection(c)}
+                    className="rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <Thumb
+                      c={c}
+                      className="w-full opacity-50 grayscale transition hover:opacity-100 hover:grayscale-0"
+                    />
+                  </button>
                 ))}
               </div>
             </>
@@ -303,30 +356,36 @@ function SureBar({ d }: { d: Derived }) {
   return (
     <div className="space-y-1.5">
       <div className="flex h-2 gap-[2px] overflow-hidden rounded-full">
-        <div className="bg-foreground" style={{ width: `${solid * 100}%` }} />
-        <div className="flex-1 bg-foreground/25" />
+        <div style={{ width: `${solid * 100}%`, backgroundColor: SOLID }} />
+        <div className="flex-1" style={{ backgroundColor: THIN }} />
       </div>
-      <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{usd(d.solidUsd)}</span>{" "}
-        from 5+ listings ·{" "}
-        <span className="font-medium text-foreground">{usd(d.thinUsd)}</span>{" "}
-        from 3–4 listings
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="font-medium" style={{ color: SOLID }}>
+          {usd(d.solidUsd)} solid
+        </span>
+        ·
+        <span className="font-medium" style={{ color: THIN }}>
+          {usd(d.thinUsd)} thin
+        </span>
+        <InfoTip label="About solid and thin">
+          <p>
+            <span style={{ color: SOLID }}>Solid</span>: 5+ listings.{" "}
+            <span style={{ color: THIN }}>Thin</span>: 3–4 listings.
+          </p>
+          {d.fewListingsObjekts > 0 && (
+            <p>
+              Not counted: {d.fewListingsObjekts.toLocaleString()} objekts with
+              only 1–2 listings, asking {usd(d.notCountedUsd)} together.
+            </p>
+          )}
+          {d.capped.length > 0 && (
+            <p>
+              {d.capped.length} price{d.capped.length === 1 ? "" : "s"} held to
+              20× what similar objekts sell for.
+            </p>
+          )}
+        </InfoTip>
       </p>
-      {d.fewListingsObjekts > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Not counted:{" "}
-          <span className="font-medium text-foreground">
-            {d.fewListingsObjekts.toLocaleString()} objekts
-          </span>{" "}
-          with only 1–2 listings, asking {usd(d.notCountedUsd)} together.
-        </p>
-      )}
-      {d.capped.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {d.capped.length} price{d.capped.length === 1 ? "" : "s"} held to 20×
-          what similar objekts sell for.
-        </p>
-      )}
     </div>
   );
 }
@@ -356,16 +415,21 @@ function Tile({
   label,
   value,
   note,
+  info,
 }: {
   label: string;
   value: string;
   note: string;
+  info?: React.ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {label}
+        {info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}
+      </p>
       <p className="mt-1 text-2xl font-bold tracking-[-0.03em] tabular-nums">
-        {value}
+        <SpinningNumber value={value} />
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{note}</p>
     </div>
@@ -374,12 +438,12 @@ function Tile({
 
 export function Panel({
   title,
-  aside,
+  info,
   children,
   className,
 }: {
   title: string;
-  aside?: string;
+  info?: string;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -387,10 +451,14 @@ export function Panel({
     <section
       className={cn("rounded-lg border border-border bg-card p-5", className)}
     >
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-bold tracking-[-0.02em]">{title}</h2>
-        {aside && <p className="text-xs text-muted-foreground">{aside}</p>}
-      </div>
+      <h2 className="mb-3 flex items-center gap-1.5 font-bold tracking-[-0.02em]">
+        {title}
+        {info && (
+          <InfoTip label={`About ${title}`}>
+            <p>{info}</p>
+          </InfoTip>
+        )}
+      </h2>
       {children}
     </section>
   );
@@ -405,6 +473,7 @@ function MoverList({
   items: ReturnType<typeof movers>;
   color: string;
 }) {
+  const openCollection = useOpenCollection();
   return (
     <div>
       <p className="mb-1 text-xs font-medium text-muted-foreground">{title}</p>
@@ -413,26 +482,29 @@ function MoverList({
       ) : (
         <ul className="space-y-2">
           {items.map((m) => (
-            <li
-              key={m.collection.collectionId}
-              className="flex items-center gap-2"
-            >
-              <Thumb c={m.collection} className="w-7" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium">
-                  {shortName(m.collection)}
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {usd(m.fromUsd)} → {usd(m.toUsd)}
-                </p>
-              </div>
-              <p
-                className="text-xs font-semibold tabular-nums"
-                style={{ color }}
+            <li key={m.collection.collectionId}>
+              <button
+                type="button"
+                onClick={() => openCollection(m.collection)}
+                className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 p-1 rounded-md text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
               >
-                {m.impactUsd > 0 ? "+" : "−"}
-                {usd(Math.abs(m.impactUsd))}
-              </p>
+                <Thumb c={m.collection} className="w-7" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium">
+                    {shortName(m.collection)}
+                  </p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {usd(m.fromUsd)} → {usd(m.toUsd)}
+                  </p>
+                </div>
+                <p
+                  className="text-xs font-semibold tabular-nums"
+                  style={{ color }}
+                >
+                  {m.impactUsd > 0 ? "+" : "−"}
+                  {usd(Math.abs(m.impactUsd))}
+                </p>
+              </button>
             </li>
           ))}
         </ul>

@@ -9,8 +9,9 @@ import { describeError } from "@/lib/indexer-fallback";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/dev/inventory-value?nickname=
-// Dev only: a wallet priced against objekt.top's market listings.
+// GET /api/dev/inventory-value?nickname=[&fresh=1]
+// Dev only: a wallet priced against objekt.top's market listings. Cached
+// per wallet for a few minutes; fresh=1 values it again.
 export async function GET(request: NextRequest) {
   if (process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -45,7 +46,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await valueWallet(nickname, address));
+    const fresh = request.nextUrl.searchParams.get("fresh") === "1";
+    return NextResponse.json(await valueWallet(nickname, address, { fresh }));
   } catch (error) {
     return NextResponse.json(
       { error: `Could not value wallet: ${describeError(error)}` },

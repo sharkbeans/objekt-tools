@@ -6,8 +6,18 @@ import type {
   ValuedCollection,
 } from "@/lib/dev/inventory-value";
 import { cn } from "@/lib/utils";
-import { type Derived, groupBy, usd } from "./derive";
+import { useOpenCollection } from "./collection-dialog";
+import {
+  CONFIDENCE,
+  type Derived,
+  groupBy,
+  OTHER,
+  SOLID,
+  THIN,
+  usd,
+} from "./derive";
 import { ConfidenceBars, shortName } from "./shared";
+import { SpinningNumber } from "./spinning-number";
 
 type GroupKey = "member" | "season" | "class" | "none";
 type Sort = "value" | "floor" | "serial";
@@ -73,7 +83,7 @@ export function Binder({
                 {data.nickname}'s inventory value
               </p>
               <p className="text-4xl font-extrabold tracking-[-0.04em] tabular-nums">
-                {usd(d.totalUsd)}
+                <SpinningNumber value={usd(d.totalUsd)} />
               </p>
             </div>
             <Stat label="From 5+ listings" value={usd(d.solidUsd)} />
@@ -92,6 +102,7 @@ export function Binder({
           </>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+          <TierLegend />
           <Select
             label="Group"
             value={by}
@@ -170,9 +181,16 @@ function PriceCard({ c }: { c: ValuedCollection }) {
   const counted = c.valueUsd !== null;
   const asking = !counted && c.floorUsd !== null;
   const lowest = c.serials[0];
+  const tierColor = counted ? CONFIDENCE[c.tier].color : undefined;
+  const openCollection = useOpenCollection();
   return (
     <figure className="group space-y-1.5">
-      <div className="relative">
+      <button
+        type="button"
+        onClick={() => openCollection(c)}
+        aria-label={`Details for ${shortName(c)}`}
+        className="relative block w-full rounded-[6px] text-left transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
         {/* biome-ignore lint/performance/noImgElement: dev-only, remote Cosmo images */}
         <img
           src={c.thumbnailImage}
@@ -182,13 +200,19 @@ function PriceCard({ c }: { c: ValuedCollection }) {
             "aspect-[5.5/8.5] w-full rounded-[6px] object-cover",
             !counted && "opacity-40 grayscale",
           )}
+          style={
+            tierColor ? { boxShadow: `0 0 0 2px ${tierColor}` } : undefined
+          }
         />
         {c.owned > 1 && (
           <span className="absolute top-1.5 left-1.5 rounded-[3px] bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white">
             ×{c.owned}
           </span>
         )}
-        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] bg-black/80 px-2 py-1 backdrop-blur-sm">
+        <span
+          className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] border-l-[3px] bg-black/80 px-2 py-1 backdrop-blur-sm"
+          style={{ borderLeftColor: tierColor ?? OTHER }}
+        >
           <span className="text-sm font-bold tabular-nums text-white">
             {counted
               ? usd(c.priceUsd)
@@ -198,7 +222,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
           </span>
           <ConfidenceBars tier={c.tier} className="text-white" />
         </span>
-      </div>
+      </button>
       <figcaption className="text-center text-xs leading-tight">
         <span className="block truncate">{shortName(c)}</span>
         <span className="block text-muted-foreground tabular-nums">
@@ -217,6 +241,29 @@ function PriceCard({ c }: { c: ValuedCollection }) {
   );
 }
 
+/** Key for the card colors, so the bars never have to be read. */
+function TierLegend() {
+  const items: [string, string][] = [
+    ["Solid", SOLID],
+    ["Thin", THIN],
+    ["Not counted", OTHER],
+  ];
+  return (
+    <span className="mr-2 flex items-center gap-3 text-xs text-muted-foreground">
+      {items.map(([label, color]) => (
+        <span key={label} className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className="size-2.5 rounded-full"
+            style={{ backgroundColor: color }}
+          />
+          {label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Stat({
   label,
   value,
@@ -230,7 +277,7 @@ function Stat({
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-xl font-bold tabular-nums">
-        {value}{" "}
+        <SpinningNumber value={value} />{" "}
         {note && (
           <span className="text-xs font-normal text-muted-foreground">
             {note}

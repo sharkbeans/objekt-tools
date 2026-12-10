@@ -22,20 +22,40 @@ export const OTHER = "#6b6b6b";
 export const UP = "#0aac23";
 export const DOWN = "#dc3c3d";
 
+/** Tier colors: readable at a glance across a big grid, apart from up/down. */
+export const SOLID = "#00a888";
+export const THIN = "#d28e05";
+
 /** User-facing names for the tiers: how sure the price is, not jargon. */
 export const CONFIDENCE: Record<
   ValueTier,
-  { label: string; bars: 0 | 1 | 2 | 3; hint: string }
+  { label: string; bars: 0 | 1 | 2 | 3; hint: string; color: string }
 > = {
-  liquid: { label: "Solid", bars: 3, hint: "5 or more listings" },
-  thin: { label: "Thin", bars: 2, hint: "3 or 4 listings" },
+  liquid: {
+    label: "Solid",
+    bars: 3,
+    hint: "5 or more listings",
+    color: SOLID,
+  },
+  thin: { label: "Thin", bars: 2, hint: "3 or 4 listings", color: THIN },
   few: {
     label: "Not counted",
     bars: 1,
     hint: "only 1 or 2 listings, so not counted in the total",
+    color: OTHER,
   },
-  unpriced: { label: "No price", bars: 0, hint: "listed, but no price set" },
-  unlisted: { label: "Not listed", bars: 0, hint: "nobody is selling it" },
+  unpriced: {
+    label: "No price",
+    bars: 0,
+    hint: "listed, but no price set",
+    color: OTHER,
+  },
+  unlisted: {
+    label: "Not listed",
+    bars: 0,
+    hint: "nobody is selling it",
+    color: OTHER,
+  },
 };
 
 export const usd = (n: number | null | undefined, cents?: boolean) =>
