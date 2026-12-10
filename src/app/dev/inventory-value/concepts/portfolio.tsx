@@ -1,0 +1,515 @@
+"use client";
+
+import { ChevronDownIcon } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import type {
+  HistoryRange,
+  InventoryValueResponse,
+} from "@/lib/dev/inventory-value";
+import { cn } from "@/lib/utils";
+import { Binder } from "./binder";
+import { type Derived, dailyTotal, type Group, movers, usd } from "./derive";
+import {
+  ConfidenceBars,
+  Delta,
+  DOWN,
+  RangeTabs,
+  SLOT,
+  shortName,
+  Thumb,
+  UP,
+  useWalletHistory,
+  ValueLine,
+} from "./shared";
+
+/**
+ * Concept A, "Portfolio": the value as a headline with how sure it is,
+ * how it moved, and what drives it. Reads like a finance app.
+ */
+export function Portfolio({
+  data,
+  d,
+}: {
+  data: InventoryValueResponse;
+  d: Derived;
+}) {
+  const [range, setRange] = useState<HistoryRange>("30d");
+  const history = useWalletHistory(data.collections, range);
+  const h = history.data;
+  const total = useMemo(() => (h ? dailyTotal(h) : []), [h]);
+  const basket = h?.basket.floorUsd ?? [];
+  const change = (series: number[]) =>
+    series.length > 1 && series[0] > 0
+      ? series[series.length - 1] / series[0] - 1
+      : null;
+  const moved = useMemo(() => movers(data.collections, h), [data, h]);
+  const gainers = moved.filter((m) => m.impactUsd > 0).slice(0, 5);
+  const losers = moved.filter((m) => m.impactUsd < 0).slice(0, 5);
+  const [showAll, setShowAll] = useState(false);
+  const allRef = useRef<HTMLElement>(null);
+  const openAll = () => {
+    setShowAll(true);
+    requestAnimationFrame(() =>
+      allRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Headline */}
+      <section className="grid gap-6 rounded-lg border border-border bg-card p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="flex flex-col justify-between gap-6">
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">
+              {data.nickname}'s inventory
+            </p>
+            <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
+              {usd(d.totalUsd)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              at today's lowest asking prices, for objekts with 3+ listings
+            </p>
+          </div>
+          <div className="space-y-3">
+            <SureBar d={d} />
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Same objekts, {range}</dt>
+                <dd className="text-lg font-semibold">
+                  <Delta value={change(basket)} />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Inventory, {range}</dt>
+                <dd className="text-lg font-semibold">
+                  <Delta value={change(total)} />
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              "Same objekts" only counts objekts that had a price at the start,
+              so new listings don't look like growth.
+            </p>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+              <LegendKey color={SLOT[0]} label="Inventory value" />
+              <LegendKey color={SLOT[1]} label="Same objekts" dashed />
+            </div>
+            <RangeTabs value={range} onChange={setRange} />
+          </div>
+          {h ? (
+            <ValueLine
+              dates={h.dates}
+              lines={[
+                { label: "Inventory value", data: total, color: SLOT[0] },
+                {
+                  label: "Same objekts",
+                  data: basket,
+                  color: SLOT[1],
+                  dashed: true,
+                },
+              ]}
+            />
+          ) : (
+            <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">
+              {history.error ?? "Loading price history…"}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Tiles */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile
+          label="Objekts counted"
+          value={`${d.valuedObjekts.toLocaleString()}`}
+          note={`of ${data.totals.objekts.toLocaleString()} transferable`}
+        />
+        <Tile
+          label="Duplicates worth"
+          value={usd(d.sparesUsd)}
+          note={`${d.spareObjekts.toLocaleString()} spare copies you could trade`}
+        />
+        <Tile
+          label="Top 10 objekts"
+          value={`${Math.round(d.top10Share * 100)}%`}
+          note="of the total value"
+        />
+        <Tile
+          label="Not counted"
+          value={(d.fewListingsObjekts + d.unvaluedObjekts).toLocaleString()}
+          note={`${d.fewListingsObjekts.toLocaleString()} with 1–2 listings · ${d.unvaluedObjekts.toLocaleString()} nobody's selling · ${data.totals.excludedUntransferable.toLocaleString()} non-transferable left out`}
+        />
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        {/* Most valuable */}
+        <Panel title="Most valuable">
+          <ul className="divide-y divide-border">
+            {d.top.slice(0, 8).map((c, i) => (
+              <li key={c.collectionId} className="flex items-center gap-3 py-2">
+                <span className="w-4 text-right text-xs text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <Thumb c={c} className="w-9" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{shortName(c)}</p>
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {c.class}
+                    <ConfidenceBars tier={c.tier} withLabel />
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold tabular-nums">
+                    {usd(c.valueUsd)}
+                  </p>
+                  {(c.owned > 1 || c.capped) && (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`}
+                      {c.capped && ` · held from ${usd(c.floorUsd)}`}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={openAll}
+            className="mt-2 w-full rounded-md border border-border py-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            See prices for all {data.totals.collections.toLocaleString()}{" "}
+            collections
+          </button>
+        </Panel>
+
+        {/* Movers */}
+        <Panel
+          title={`Biggest moves, ${range}`}
+          aside={h ? `price changes × your copies` : undefined}
+        >
+          {!h ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+          ) : gainers.length + losers.length === 0 ? (
+            <p className="py-6 text-sm text-muted-foreground">
+              No price changes in this range.
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <MoverList title="Up" items={gainers} color={UP} />
+              <MoverList title="Down" items={losers} color={DOWN} />
+            </div>
+          )}
+        </Panel>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <Panel title="By member">
+          <GroupBars groups={d.members} total={d.totalUsd} />
+        </Panel>
+        <Panel title="By season">
+          <GroupBars groups={d.seasons} total={d.totalUsd} />
+        </Panel>
+      </section>
+
+      {/* Every objekt with its price: the binder view, collapsed by default */}
+      <section
+        ref={allRef}
+        className="scroll-mt-6 rounded-lg border border-border bg-card"
+      >
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 p-5 text-left"
+        >
+          <span>
+            <span className="font-bold tracking-[-0.02em]">All objekts</span>{" "}
+            <span className="text-sm text-muted-foreground">
+              {data.totals.objekts.toLocaleString()} objekts in{" "}
+              {data.totals.collections.toLocaleString()} collections, each with
+              its price
+            </span>
+          </span>
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            {showAll ? "Hide" : "Show"}
+            <ChevronDownIcon
+              className={cn(
+                "size-4 transition-transform",
+                showAll && "rotate-180",
+              )}
+            />
+          </span>
+        </button>
+        {showAll && (
+          <div className="border-t border-border p-5">
+            <Binder data={data} d={d} embedded />
+          </div>
+        )}
+      </section>
+
+      {!showAll && (d.fewListings.length > 0 || d.unvalued.length > 0) && (
+        <Panel
+          title="Not counted"
+          aside="Left out of the total so one seller's price can't set it."
+        >
+          {d.fewListings.length > 0 && (
+            <>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Only 1–2 listings: here's what they ask, not counted
+              </p>
+              <ul className="mb-5 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                {d.fewListings.slice(0, 9).map((c) => (
+                  <li key={c.collectionId} className="flex items-center gap-2">
+                    <Thumb c={c} className="w-7" />
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {shortName(c)}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      asks {usd(c.floorUsd)} · {c.listings}{" "}
+                      {c.listings === 1 ? "listing" : "listings"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {d.unvalued.length > 0 && (
+            <>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Nobody is selling these, or only without a price
+              </p>
+              <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
+                {d.unvalued.slice(0, 32).map((c) => (
+                  <div key={c.collectionId} title={shortName(c)}>
+                    <Thumb c={c} className="w-full opacity-50 grayscale" />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/** How much of the total rests on 2+ sellers vs one person's asking price. */
+function SureBar({ d }: { d: Derived }) {
+  const solid = d.totalUsd > 0 ? d.solidUsd / d.totalUsd : 0;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex h-2 gap-[2px] overflow-hidden rounded-full">
+        <div className="bg-foreground" style={{ width: `${solid * 100}%` }} />
+        <div className="flex-1 bg-foreground/25" />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{usd(d.solidUsd)}</span>{" "}
+        from 5+ listings ·{" "}
+        <span className="font-medium text-foreground">{usd(d.thinUsd)}</span>{" "}
+        from 3–4 listings
+      </p>
+      {d.fewListingsObjekts > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Not counted:{" "}
+          <span className="font-medium text-foreground">
+            {d.fewListingsObjekts.toLocaleString()} objekts
+          </span>{" "}
+          with only 1–2 listings, asking {usd(d.notCountedUsd)} together.
+        </p>
+      )}
+      {d.capped.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {d.capped.length} price{d.capped.length === 1 ? "" : "s"} held to 20×
+          what similar objekts sell for.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LegendKey({
+  color,
+  label,
+  dashed,
+}: {
+  color: string;
+  label: string;
+  dashed?: boolean;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className="w-4 border-t-2"
+        style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
+      />
+      {label}
+    </span>
+  );
+}
+
+function Tile({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-bold tracking-[-0.03em] tabular-nums">
+        {value}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+    </div>
+  );
+}
+
+export function Panel({
+  title,
+  aside,
+  children,
+  className,
+}: {
+  title: string;
+  aside?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn("rounded-lg border border-border bg-card p-5", className)}
+    >
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold tracking-[-0.02em]">{title}</h2>
+        {aside && <p className="text-xs text-muted-foreground">{aside}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function MoverList({
+  title,
+  items,
+  color,
+}: {
+  title: string;
+  items: ReturnType<typeof movers>;
+  color: string;
+}) {
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-muted-foreground">{title}</p>
+      {items.length === 0 ? (
+        <p className="py-2 text-xs text-muted-foreground">None</p>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((m) => (
+            <li
+              key={m.collection.collectionId}
+              className="flex items-center gap-2"
+            >
+              <Thumb c={m.collection} className="w-7" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium">
+                  {shortName(m.collection)}
+                </p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {usd(m.fromUsd)} → {usd(m.toUsd)}
+                </p>
+              </div>
+              <p
+                className="text-xs font-semibold tabular-nums"
+                style={{ color }}
+              >
+                {m.impactUsd > 0 ? "+" : "−"}
+                {usd(Math.abs(m.impactUsd))}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function GroupBars({ groups, total }: { groups: Group[]; total: number }) {
+  const shown = groups.slice(0, 8);
+  const max = Math.max(...shown.map((g) => g.valueUsd), 1);
+  const rest = groups.slice(8);
+  const restValue = rest.reduce((s, g) => s + g.valueUsd, 0);
+  return (
+    <ul className="space-y-2">
+      {shown.map((g) => (
+        <BarRow
+          key={g.key}
+          label={g.key}
+          value={g.valueUsd}
+          share={total > 0 ? g.valueUsd / total : 0}
+          width={g.valueUsd / max}
+          note={`${g.objekts} objekts`}
+        />
+      ))}
+      {rest.length > 0 && (
+        <BarRow
+          label={`${rest.length} more`}
+          value={restValue}
+          share={total > 0 ? restValue / total : 0}
+          width={restValue / max}
+          note={`${rest.reduce((s, g) => s + g.objekts, 0)} objekts`}
+          muted
+        />
+      )}
+    </ul>
+  );
+}
+
+function BarRow({
+  label,
+  value,
+  share,
+  width,
+  note,
+  muted,
+}: {
+  label: string;
+  value: number;
+  share: number;
+  width: number;
+  note: string;
+  muted?: boolean;
+}) {
+  return (
+    <li
+      className="grid grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm"
+      title={`${label}: ${usd(value)} · ${note}`}
+    >
+      <span className={cn("truncate", muted && "text-muted-foreground")}>
+        {label}
+      </span>
+      <span className="h-2 rounded-r-[4px] bg-muted">
+        <span
+          className="block h-full rounded-r-[4px]"
+          style={{
+            width: `${Math.max(width * 100, 1)}%`,
+            backgroundColor: muted ? "#6b6b6b" : SLOT[0],
+          }}
+        />
+      </span>
+      <span className="text-right tabular-nums">
+        {usd(value)}{" "}
+        <span className="text-xs text-muted-foreground">
+          {Math.round(share * 100)}%
+        </span>
+      </span>
+    </li>
+  );
+}

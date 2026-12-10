@@ -1,0 +1,296 @@
+"use client";
+
+import {
+  CategoryScale,
+  Chart as ChartJS,
+  type ChartOptions,
+  Filler,
+  LinearScale,
+  LineElement,
+  PointElement,
+  Tooltip,
+} from "chart.js";
+import { useEffect, useMemo, useState } from "react";
+import { Line } from "react-chartjs-2";
+import type {
+  HistoryRange,
+  PricedTier,
+  ValuedCollection,
+  ValueTier,
+  WalletHistoryResponse,
+} from "@/lib/dev/inventory-value";
+import { cn } from "@/lib/utils";
+import { CONFIDENCE, DOWN, OTHER, SLOT, UP, usd } from "./derive";
+
+ChartJS.register(
+  CategoryScale,
+  Filler,
+  LinearScale,
+  LineElement,
+  PointElement,
+  Tooltip,
+);
+
+export { DOWN, OTHER, SLOT, UP };
+
+const TEXT_SECONDARY = "#9c9c9c";
+const GRID = "rgba(255,255,255,0.06)";
+
+/** Signal-strength bars: how many people are selling, so how sure the price is. */
+export function ConfidenceBars({
+  tier,
+  className,
+  withLabel,
+}: {
+  tier: ValueTier;
+  className?: string;
+  withLabel?: boolean;
+}) {
+  const { bars, label, hint } = CONFIDENCE[tier];
+  return (
+    <span
+      className={cn("inline-flex items-center gap-1.5", className)}
+      title={`${label}: ${hint}`}
+    >
+      <span aria-hidden className="inline-flex h-2.5 items-end gap-[2px]">
+        {[1, 2, 3].map((n) => (
+          <span
+            key={n}
+            className={cn(
+              "w-[3px] rounded-[1px]",
+              n <= bars ? "bg-foreground" : "bg-foreground/20",
+            )}
+            style={{ height: `${n * 33}%` }}
+          />
+        ))}
+      </span>
+      {withLabel ? (
+        <span className="text-xs text-muted-foreground">{label}</span>
+      ) : (
+        <span className="sr-only">{label}</span>
+      )}
+    </span>
+  );
+}
+
+export function Thumb({
+  c,
+  className,
+}: {
+  c: ValuedCollection;
+  className?: string;
+}) {
+  return (
+    // biome-ignore lint/performance/noImgElement: dev-only, remote Cosmo images
+    <img
+      src={c.thumbnailImage}
+      alt={`${c.member} ${c.season} ${c.collectionNo}`}
+      loading="lazy"
+      className={cn("aspect-[5.5/8.5] rounded-[3px] object-cover", className)}
+    />
+  );
+}
+
+export const shortName = (c: ValuedCollection) =>
+  `${c.member} ${c.season.replace(/^([A-Za-z]+)0?(\d+)$/, (_, s, n) => `${s[0]}${n}`)} ${c.collectionNo}`;
+
+export function RangeTabs({
+  value,
+  onChange,
+}: {
+  value: HistoryRange;
+  onChange: (r: HistoryRange) => void;
+}) {
+  const ranges: [HistoryRange, string][] = [
+    ["7d", "7D"],
+    ["30d", "30D"],
+    ["90d", "90D"],
+    ["all", "All"],
+  ];
+  return (
+    <div className="inline-flex rounded-md border border-border p-0.5">
+      {ranges.map(([r, label]) => (
+        <button
+          key={r}
+          type="button"
+          onClick={() => onChange(r)}
+          className={cn(
+            "rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors",
+            r === value
+              ? "bg-foreground text-background"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const HISTORY_LIMIT = 300;
+
+/** The wallet's price history for its 300 most valuable priced collections. */
+export function useWalletHistory(
+  collections: ValuedCollection[],
+  range: HistoryRange,
+) {
+  const items = useMemo(
+    () =>
+      collections
+        .filter(
+          (c): c is ValuedCollection & { slug: string; tier: PricedTier } =>
+            c.slug !== null &&
+            (c.tier === "liquid" || c.tier === "thin" || c.tier === "few"),
+        )
+        .slice(0, HISTORY_LIMIT)
+        .map((c) => ({ slug: c.slug, owned: c.owned, tier: c.tier })),
+    [collections],
+  );
+  const key = `${range}|${items.map((i) => `${i.slug}:${i.owned}`).join(",")}`;
+  const [state, setState] = useState<{
+    key: string;
+    data: WalletHistoryResponse | null;
+    error: string | null;
+  }>({ key: "", data: null, error: null });
+
+  useEffect(() => {
+    if (items.length === 0) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/dev/inventory-value/history", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ range, items }),
+          signal: controller.signal,
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? response.statusText);
+        setState({ key, data: body as WalletHistoryResponse, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setState({ key, data: null, error: String(error) });
+      }
+    }, 250);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [key, items, range]);
+
+  return {
+    data: state.key === key ? state.data : null,
+    error: state.key === key ? state.error : null,
+    loading: state.key !== key && items.length > 0,
+  };
+}
+
+const formatDay = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/**
+ * A plain line chart in the app's ink: one or two series, straight
+ * segments, crosshair tooltip. Optional second line is dashed.
+ */
+export function ValueLine({
+  dates,
+  lines,
+  height = 260,
+  axes = true,
+}: {
+  dates: string[];
+  lines: { label: string; data: number[]; color: string; dashed?: boolean }[];
+  height?: number;
+  axes?: boolean;
+}) {
+  const data = {
+    labels: dates.map(formatDay),
+    datasets: lines.map((l) => ({
+      label: l.label,
+      data: l.data,
+      borderColor: l.color,
+      backgroundColor: l.color,
+      borderWidth: 2,
+      borderDash: l.dashed ? [5, 4] : undefined,
+      tension: 0,
+      pointRadius: 0,
+      pointHoverRadius: axes ? 4 : 0,
+      pointHoverBorderColor: "#0a0a0a",
+      pointHoverBorderWidth: 2,
+    })),
+  };
+  const options: ChartOptions<"line"> = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        enabled: axes,
+        backgroundColor: "#191919",
+        borderColor: "rgba(255,255,255,0.12)",
+        borderWidth: 1,
+        titleColor: "#efefef",
+        bodyColor: "#efefef",
+        padding: 10,
+        boxPadding: 4,
+        callbacks: {
+          label: (ctx) => ` ${ctx.dataset.label}: ${usd(ctx.parsed.y ?? 0)}`,
+        },
+      },
+    },
+    scales: {
+      x: {
+        display: axes,
+        grid: { display: false },
+        border: { display: false },
+        ticks: { color: TEXT_SECONDARY, maxTicksLimit: 6, maxRotation: 0 },
+      },
+      y: {
+        display: axes,
+        position: "right",
+        grid: { color: GRID },
+        border: { display: false },
+        ticks: {
+          color: TEXT_SECONDARY,
+          maxTicksLimit: 5,
+          callback: (v) => usd(Number(v)),
+        },
+      },
+    },
+  };
+  return (
+    <div style={{ height }}>
+      <Line data={data} options={options} />
+    </div>
+  );
+}
+
+export function Delta({
+  value,
+  className,
+}: {
+  value: number | null;
+  className?: string;
+}) {
+  if (value === null || !Number.isFinite(value)) {
+    return <span className={className}>—</span>;
+  }
+  const up = value > 0;
+  const flat = value === 0;
+  return (
+    <span
+      className={cn("tabular-nums", className)}
+      style={{ color: flat ? undefined : up ? UP : DOWN }}
+    >
+      {flat ? "" : up ? "▲ " : "▼ "}
+      {Math.abs(value * 100).toFixed(Math.abs(value) < 0.1 ? 1 : 0)}%
+    </span>
+  );
+}

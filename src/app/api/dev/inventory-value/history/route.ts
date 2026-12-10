@@ -1,0 +1,39 @@
+import { type NextRequest, NextResponse } from "next/server";
+import {
+  getWalletHistory,
+  HISTORY_RANGES,
+  PRICED_TIERS,
+  type WalletHistoryRequest,
+} from "@/lib/dev/inventory-value";
+
+export const dynamic = "force-dynamic";
+
+const MAX_ITEMS = 5000;
+
+// POST /api/dev/inventory-value/history  { range, items: [{ slug, owned, tier }] }
+// Dev only: a wallet's value per day from objekt.top's per-collection history.
+export async function POST(request: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const body = (await request
+    .json()
+    .catch(() => null)) as WalletHistoryRequest | null;
+  const valid =
+    body &&
+    HISTORY_RANGES.includes(body.range) &&
+    Array.isArray(body.items) &&
+    body.items.length <= MAX_ITEMS &&
+    body.items.every(
+      (item) =>
+        typeof item.slug === "string" &&
+        /^[a-z0-9-]{1,128}$/.test(item.slug) &&
+        Number.isInteger(item.owned) &&
+        item.owned > 0 &&
+        (PRICED_TIERS as readonly string[]).includes(item.tier),
+    );
+  if (!valid) {
+    return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  }
+  return NextResponse.json(await getWalletHistory(body));
+}
