@@ -120,12 +120,12 @@ export function MatchShowcase({
       const move = (el: HTMLElement, x: number, y: number) =>
         el.animate(
           [
-            { transform: "translate3d(0, 0, 0)" },
+            { transform: "translate(0, 0)" },
             {
-              transform: `translate3d(${x / 2}px, ${y}px, 24px)`,
+              transform: `translate(${x / 2}px, ${y}px) scale(1.08)`,
               offset: 0.5,
             },
-            { transform: `translate3d(${x}px, 0, 0)` },
+            { transform: `translate(${x}px, 0)` },
           ],
           options,
         );

@@ -28,7 +28,6 @@
 
 .panel {
   /* Cards stay flat on the table; selection only changes the frame. */
-  --lift: 0px;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -59,6 +58,12 @@
   inset: 0;
   z-index: 0;
   overflow: hidden;
+  /* overflow alone doesn't hold the 3D table in: Chromium can composite
+     its tilted cards past the panel's edge, as flickering slivers over the
+     next panel and the page. A clip-path and paint containment clip the
+     composited layers too. */
+  clip-path: inset(0);
+  contain: paint;
   pointer-events: none;
   /* The outlined word is sized from the panel's width (cqi units). This
      sits here, not on the panel: a container can't be a subgrid. */
@@ -242,17 +247,23 @@
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   gap: var(--gap);
   transform: var(--cam);
-  transform-style: preserve-3d;
+  /* Flat on purpose: the table is one surface tilted as a whole, and the
+     cards, platforms and light are painted onto it in order. Giving them
+     their own depth (preserve-3d) made Firefox and Chromium split the
+     cards against each other and draw slivers past the panel's edge,
+     flickering as the table swayed. Lifts are drawn with scale and
+     shadow instead. */
+  transform-style: flat;
   transition: transform 1.8s var(--ease-soft);
   animation: table-sway 13s ease-in-out infinite alternate;
 }
 /* About a degree each way, over many seconds: alive, not busy. */
 @keyframes table-sway {
   from {
-    transform: var(--cam) rotateZ(-0.8deg) translate3d(-0.5%, 0, 0);
+    transform: var(--cam) rotateZ(-0.8deg) translate(-0.5%, 0);
   }
   to {
-    transform: var(--cam) rotateZ(0.8deg) translate3d(0.5%, -0.6%, 0);
+    transform: var(--cam) rotateZ(0.8deg) translate(0.5%, -0.6%);
   }
 }
 /* A soft pool of light under the cards, so they sit on something. */
@@ -267,7 +278,6 @@
     rgb(255 255 255 / 0.015) 55%,
     transparent
   );
-  transform: translateZ(-2px);
 }
 /* The space above the step's text (--copy-h is set from its measured
    height). The board is centred in it and sized from both its width and
@@ -315,7 +325,6 @@
 .cell {
   position: relative;
   aspect-ratio: 582 / 900;
-  transform-style: preserve-3d;
 }
 /* The swap mark, printed on the table in the lane between the two sides. */
 .laneMark {
@@ -345,9 +354,10 @@
 .dim {
   filter: grayscale(1) brightness(0.34) contrast(1.1);
 }
-/* Lit cards keep their colour and rise a little on the selected step. */
+/* Lit cards keep their colour; on the selected step their frame brightens. */
 .lit {
-  transform: translateZ(var(--lift));
+  /* Over the dim cards, so a lit card mid-trade passes above them. */
+  z-index: 1;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.55),
     0 10px 26px rgb(0 0 0 / 0.5);
@@ -374,16 +384,16 @@
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 0.11),
     inset 0 6px 14px rgb(0 0 0 / 0.7);
-  transform: translateZ(-1px);
 }
 .slot .card {
   opacity: 0;
-  transform: translate3d(var(--dx, 0%), var(--dy, -12%), 70px)
+  /* Dropped in from above the table: larger, as if nearer the eye. */
+  transform: translate(var(--dx, 0%), var(--dy, -12%)) scale(1.12)
     rotate(var(--rot, 0deg));
 }
 .slot[data-placed] .card {
   opacity: 1;
-  transform: translateZ(var(--lift));
+  transform: none;
 }
 /* Once gridded, the eight FCOs are spent: they dim under the reward. */
 .slot[data-spent] .card {
@@ -391,7 +401,7 @@
 }
 .reward .card {
   opacity: 0;
-  transform: translateZ(var(--lift)) scale(0.94);
+  transform: scale(0.94);
   transition:
     transform 1.4s var(--ease-soft),
     opacity 1s ease,
@@ -399,7 +409,7 @@
 }
 .reward[data-placed] .card {
   opacity: 1;
-  transform: translateZ(calc(var(--lift) + 22px)) scale(1);
+  transform: scale(1.04);
   box-shadow:
     0 0 0 2px var(--foreground),
     0 0 44px rgb(255 255 255 / 0.22),
