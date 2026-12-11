@@ -55,7 +55,9 @@ A price that isn't from a listing shows with a "~" and the word "estimate".
 A formula learns, from every collection with a floor, how much each of these
 changes a price:
 
-- **How rare it is:** under 20 minted, 20–99, 100–249, 250–999, 1,000+
+- **How rare it is:** under 20 minted, 20–99, 100–249, 250–999, 1,000+.
+  Physical ones under 20 go with the 20–99s: only scanned copies count as
+  minted, so 19 against a sibling's 20 is luck
 - **Class and season**, and whether it's digital or physical
 - **Member**, overall and in each season (the second from 250 minted up)
 - **Number** across members: if every other member's 317Z asks $10, so should
@@ -181,7 +183,7 @@ Real ones from 2026-12-11. For any objekt:
 | `FLAT_MIN` | 3 | Collections with a floor needed for a flat |
 | `RARE_COPIES` | 100 | Under this many minted, a sole seller gets one vote per drop |
 | `sellersForHalfTrust` | 2 / 3 / 19 | K in the trust table: under 100 / 100–999 / 1,000+ minted. Higher trusts the floor less |
-| `scarcity` | 20, 100, 250, 1,000 | Where the rarity groups split |
+| `scarcity` | 20, 100, 250, 1,000 | Where the rarity groups split. Under 20 is digital only |
 | `EFFECTS` | 9 rows | What the expected price learns from |
 | `MARKET_DAMP` | 3 | Holds back the chart's market move in small wallets |
 
@@ -244,7 +246,7 @@ asking prices. Both checks are from 2026-12-11.
 | | Tested | Typically off by | Worst tenth | Total (1 = right) |
 |---|---|---|---|---|
 | Premier | 33 | 1.13× | 1.33× | 1.01 |
-| Under 50 minted | 90 | 1.32× | 3.62× | 0.76 |
+| Under 50 minted | 90 | 1.32× | 3.62× | 0.75 |
 | 50–99 | 231 | 1.22× | 2.30× | 1.00 |
 | 100–249 | 1,269 | 1.18× | 1.76× | 0.92 |
 | 250–999 | 4,401 | 1.09× | 1.66× | 0.78 |
@@ -284,14 +286,14 @@ floor, so there's rarely another of the same member's to follow.
 
 | | Value |
 |---|---|
-| High activity | $37,134 |
-| Medium activity | $27,291 |
-| Low activity, with a floor | $28,402 |
-| Low activity, estimates | $37,584 |
-| **Total** | **$130,410** |
-| Floor × copies, with no pricing rules | $299,994 |
+| High activity | $37,133 |
+| Medium activity | $27,290 |
+| Low activity, with a floor | $28,413 |
+| Low activity, estimates | $36,979 |
+| **Total** | **$129,815** |
+| Floor × copies, with no pricing rules | $300,025 |
 
-$30,745 of the estimates is objekts under 100 minted, and about $10,300 of it
+$30,172 of the estimates is objekts under 100 minted, and about $9,900 of it
 under 20. Before rare objekts counted, the total was $98,595.
 
 **Where it's weak**
@@ -501,7 +503,8 @@ As of 2026-12-11. Add a dated row when one changes.
 | Every copy counts at full price | Sellers with many copies don't ask less, so a discount would be a guess |
 | Lists show one copy's price | "−$384" for 384 copies read as one objekt losing $384 |
 | Count objekts with no floor | The community agrees on most of their prices. They used to be shown apart |
-| Count rare ones too | They were left out as unguessable, but estimates turned out fairly close. $31k of the sample wallet's $130k |
+| Count rare ones too | They were left out as unguessable, but estimates turned out fairly close. $30k of the sample wallet's $130k |
+| Physical objekts have no under-20 group | SeoYeon Binary01 116A (19 scanned) read $197 and 111A (20) $17, though they're one series. That group's prices are nearly all digital Doubles at $150+ |
 | Premiers apart | Their value doesn't follow how many are minted |
 | Common ones at the flat | Nobody pays extra for serial #100 of 12,340 |
 | Label the chart's 300 limit | Rather than scale the line up to the total |
@@ -522,6 +525,8 @@ Don't redo these without a new reason.
 | Following the member at any rarity | No better from 250 minted up |
 | More groups in the formula (member × class, member × rarity, finer rarity) | No better |
 | Adjusting for sellers who always ask high | Barely helped |
+| objekt.top's max serial estimate for physical objekts | Scans explain 41% of price differences within a season and class, this 15%, and almost nothing on top of scans |
+| How many copies are transferable | The same as scans (41%). The percentage explains 1% |
 | A premium for low serials | Only #1 asks more, and 8 sellers is too few to say how much |
 | Leaving out copies that can't be sent | Changed 60 floors, by pennies |
 | Scaling the trust table to 8 or 12 sellers | Moved totals 1–3%, for a price people can't check |

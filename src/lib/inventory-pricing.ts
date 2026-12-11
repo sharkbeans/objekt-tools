@@ -59,10 +59,13 @@ function weightedMedian(values: readonly { value: number; weight: number }[]) {
  * Scarcity band from copies minted. Under 100 copies prices are another
  * world: Cream01 302Z asks $60-620 for the members with ~40 copies and $2
  * for HaSeul's 755.
+ *
+ * A physical one counts only scanned copies, of 100 or so printed: 19 against
+ * a sibling's 20 is luck, so under 20 isn't a band of its own for those.
  */
-function scarcity(copies: number | undefined): string {
+function scarcity(copies: number | undefined, onOffline?: string): string {
   if (!copies) return "?";
-  if (copies < 20) return "0";
+  if (copies < 20 && onOffline !== "offline") return "0";
   if (copies < RARE_COPIES) return "1";
   if (copies < 250) return "2";
   if (copies < 1000) return "3";
@@ -179,7 +182,9 @@ export function fitExpectedPrices(
 ): Map<string, number> {
   const rows = collections.map((c) => {
     const prized = isPrized(c);
-    const band = prized ? PRIZED_BAND : scarcity(copies.get(c.slug));
+    const band = prized
+      ? PRIZED_BAND
+      : scarcity(copies.get(c.slug), c.onOffline);
     const as = prized ? { ...c, collectionNo: "any", onOffline: "any" } : c;
     const floor = floors.get(c.slug);
     return {

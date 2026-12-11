@@ -208,6 +208,37 @@ describe("expected prices", () => {
     assert.ok((expected.get("binary02-joobin-317z") ?? 99) < 5);
   });
 
+  it("prices a physical series alike however many are scanned", () => {
+    // SeoYeon's Binary01 116A (19 scanned) read $197 and her 111A (20) $17,
+    // from digital objekts with under 20 copies at $150.
+    const physical = ["110A", "111A", "112A", "116A"].flatMap((no) =>
+      MEMBERS.map((m) =>
+        collection(m, no, { class: "First", onOffline: "offline" }),
+      ),
+    );
+    const digital = ["320Z", "321Z"].flatMap((no) =>
+      MEMBERS.map((m) => collection(m, no)),
+    );
+    const few = "binary02-seoyeon-116a";
+    const twin = "binary02-seoyeon-111a";
+    const all = [...physical, ...digital];
+    const copies = new Map([
+      ...physical.map((c): [string, number] => [c.slug, 28]),
+      ...digital.map((c): [string, number] => [c.slug, 14]),
+      [few, 19],
+      [twin, 20],
+    ]);
+    const floors = new Map([
+      ...physical
+        .filter((c) => c.member !== "SeoYeon")
+        .map((c): [string, number] => [c.slug, 15]),
+      ...digital.map((c): [string, number] => [c.slug, 150]),
+    ]);
+    const expected = fitExpectedPrices(all, floors, copies);
+    near(expected.get(few), expected.get(twin) ?? 0);
+    near(expected.get(few), 15, 3);
+  });
+
   it("has nothing to say without priced peers", () => {
     const lonely = collection("JooBin", "000Z", {
       slug: "lonely",
