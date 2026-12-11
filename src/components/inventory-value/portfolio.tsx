@@ -10,6 +10,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import type {
   HistoryRange,
   InventoryValueResponse,
@@ -418,7 +419,13 @@ export function Portfolio({
               {data.totals.collections.toLocaleString()} collections
             </span>
           </span>
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          {/* Looks like a button; the whole header is the real one. */}
+          <span
+            className={cn(
+              buttonVariants({ variant: showAll ? "outline" : "default" }),
+              "shrink-0",
+            )}
+          >
             {showAll ? "Hide" : "Show"}
             <ChevronDownIcon
               className={cn(

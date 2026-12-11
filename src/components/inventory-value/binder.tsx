@@ -25,7 +25,7 @@ import {
 import { shortName } from "./shared";
 
 type GroupKey = "member" | "season" | "class" | "none";
-type Sort = "value" | "floor" | "serial";
+type Sort = "value" | "floor" | "owned" | "serial";
 const PREVIEW = 14;
 
 /**
@@ -68,7 +68,9 @@ export function Binder({
         : sort === "serial"
           ? Math.min(...a.serials.map((s) => s.serial)) -
             Math.min(...b.serials.map((s) => s.serial))
-          : (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
+          : sort === "owned"
+            ? b.owned - a.owned || (b.priceUsd ?? -1) - (a.priceUsd ?? -1)
+            : (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
     );
     return groupBy(sorted, by === "none" ? () => "All objekts" : (c) => c[by]);
   }, [found, by, sort, hideUnpriced]);
@@ -103,6 +105,7 @@ export function Binder({
             options={[
               ["floor", "Price each"],
               ["value", "Total value"],
+              ["owned", "Copies owned"],
               ["serial", "Lowest serial"],
             ]}
           />
