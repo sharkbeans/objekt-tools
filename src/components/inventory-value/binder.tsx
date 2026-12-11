@@ -8,15 +8,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
 import { useMoney } from "./currency";
-import {
-  CONFIDENCE,
-  type Derived,
-  FEW,
-  groupBy,
-  OTHER,
-  SOLID,
-  THIN,
-} from "./derive";
+import { type Derived, FEW, groupBy, OTHER, SOLID, THIN } from "./derive";
 import { ConfidenceBars, shortName } from "./shared";
 import { SpinningNumber } from "./spinning-number";
 
@@ -41,7 +33,7 @@ export function Binder({
 }) {
   const { format: usd } = useMoney();
   const [by, setBy] = useState<GroupKey>("member");
-  const [sort, setSort] = useState<Sort>("value");
+  const [sort, setSort] = useState<Sort>("floor");
   const [hideUnpriced, setHideUnpriced] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
 
@@ -50,7 +42,9 @@ export function Binder({
     if (hideUnpriced) rows = rows.filter((c) => c.valueUsd !== null);
     const sorted = [...rows].sort((a, b) =>
       sort === "floor"
-        ? (b.priceUsd ?? -1) - (a.priceUsd ?? -1)
+        ? (b.priceUsd ?? -1) - (a.priceUsd ?? -1) ||
+          (b.estimateUsd === null ? -1 : (b.expectedUsd ?? -1)) -
+            (a.estimateUsd === null ? -1 : (a.expectedUsd ?? -1))
         : sort === "serial"
           ? Math.min(...a.serials.map((s) => s.serial)) -
             Math.min(...b.serials.map((s) => s.serial))
@@ -119,8 +113,8 @@ export function Binder({
             value={sort}
             onChange={(v) => setSort(v as Sort)}
             options={[
-              ["value", "Value"],
               ["floor", "Price each"],
+              ["value", "Value"],
               ["serial", "Lowest serial"],
             ]}
           />
@@ -183,8 +177,6 @@ function PriceCard({ c }: { c: ValuedCollection }) {
   const estimate = !counted && c.estimateUsd !== null;
   const asking = !counted && c.floorUsd !== null;
   const lowest = c.serials[0];
-  const tierColor =
-    counted && c.tier !== "unchecked" ? CONFIDENCE[c.tier].color : undefined;
   const openCollection = useOpenCollection();
   return (
     <figure className="group space-y-1.5">
@@ -203,19 +195,13 @@ function PriceCard({ c }: { c: ValuedCollection }) {
             "aspect-[5.5/8.5] w-full rounded-[6px] object-cover",
             !counted && "opacity-40 grayscale",
           )}
-          style={
-            tierColor ? { boxShadow: `0 0 0 2px ${tierColor}` } : undefined
-          }
         />
         {c.owned > 1 && (
           <span className="absolute top-1.5 left-1.5 rounded-[3px] bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white">
             ×{c.owned}
           </span>
         )}
-        <span
-          className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] border-l-[3px] bg-black/80 px-2 py-1 backdrop-blur-sm"
-          style={{ borderLeftColor: tierColor ?? OTHER }}
-        >
+        <span className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] bg-black/80 px-2 py-1 backdrop-blur-sm">
           <span className="text-sm font-bold tabular-nums text-white">
             {counted
               ? usd(c.priceUsd)
@@ -250,7 +236,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
   );
 }
 
-/** Key for the card colors, so the bars never have to be read. */
+/** Key for the bars on each card. */
 function TierLegend() {
   const items: [string, string][] = [
     ["Solid", SOLID],

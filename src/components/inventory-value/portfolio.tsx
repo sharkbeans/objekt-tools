@@ -328,7 +328,7 @@ export function Portfolio({
         {/* Most valuable */}
         <Panel title="Most valuable">
           <ul className="divide-y divide-border">
-            {d.top.slice(0, 8).map((c, i) => (
+            {d.priciest.slice(0, 8).map((c, i) => (
               <li key={c.collectionId} className="py-1">
                 <button
                   type="button"
@@ -350,16 +350,11 @@ export function Portfolio({
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold tabular-nums">
-                      {usd(c.valueUsd)}
+                      {usd(c.priceUsd)}
                     </p>
-                    {(c.owned > 1 || c.adjusted) && (
+                    {c.adjusted && (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {[
-                          c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`,
-                          c.adjusted && `asks ${usd(c.floorUsd)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        asks {usd(c.floorUsd)}
                       </p>
                     )}
                   </div>

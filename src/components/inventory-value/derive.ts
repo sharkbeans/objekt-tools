@@ -152,10 +152,9 @@ export type Derived = {
   /** Value of every counted copy beyond the first of a collection. */
   sparesUsd: number;
   spareObjekts: number;
-  /** Counted collections, most valuable first. */
-  top: ValuedCollection[];
+  /** The ten dearest objekts' part of the total, each copy its own. */
   top10Share: number;
-  /** Counted collections by price each, highest first: for the share card. */
+  /** Counted collections by price each, highest first. */
   priciest: ValuedCollection[];
   members: Group[];
   seasons: Group[];
@@ -178,9 +177,17 @@ export function derive(data: InventoryValueResponse): Derived {
   }
   const objekts = (list: ValuedCollection[]) =>
     list.reduce((n, c) => n + c.owned, 0);
-  const top10 = counted
-    .slice(0, 10)
-    .reduce((sum, c) => sum + (c.valueUsd ?? 0), 0);
+  const priciest = [...counted].sort(
+    (a, b) => (b.priceUsd ?? 0) - (a.priceUsd ?? 0),
+  );
+  let top10Usd = 0;
+  let left = 10;
+  for (const c of priciest) {
+    const copies = Math.min(left, c.owned);
+    top10Usd += (c.priceUsd ?? 0) * copies;
+    left -= copies;
+    if (left === 0) break;
+  }
   return {
     totalUsd,
     solidUsd: t.liquid.valueUsd,
@@ -195,11 +202,8 @@ export function derive(data: InventoryValueResponse): Derived {
     adjusted: counted.filter((c) => c.adjusted),
     sparesUsd,
     spareObjekts,
-    top: counted,
-    top10Share: totalUsd > 0 ? top10 / totalUsd : 0,
-    priciest: [...counted].sort(
-      (a, b) => (b.priceUsd ?? 0) - (a.priceUsd ?? 0),
-    ),
+    top10Share: totalUsd > 0 ? top10Usd / totalUsd : 0,
+    priciest,
     members: groupBy(rows, (c) => c.member),
     seasons: groupBy(rows, (c) => c.season),
     classes: groupBy(rows, (c) => c.class),

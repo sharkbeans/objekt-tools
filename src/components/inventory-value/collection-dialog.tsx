@@ -21,7 +21,7 @@ import type {
 } from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
-import { CONFIDENCE, SLOT, tierHint } from "./derive";
+import { SLOT, tierHint } from "./derive";
 import { ConfidenceBars, shortName, ValueLine } from "./shared";
 
 /**
@@ -175,12 +175,6 @@ function CollectionDetail({
               src={c.frontImage || c.thumbnailImage}
               alt={shortName(c)}
               className="aspect-[5.5/8.5] w-28 shrink-0 rounded-[6px] object-cover sm:w-36"
-              style={{
-                boxShadow:
-                  c.counted && c.tier !== "unchecked"
-                    ? `0 0 0 2px ${CONFIDENCE[c.tier].color}`
-                    : undefined,
-              }}
             />
             <div className="min-w-0 flex-1 space-y-3">
               <div className="space-y-1 pr-6">

@@ -314,7 +314,10 @@ stays in USD.
 - **Binder (concept B) inside A, collapsed.** An "All objekts" section that
   opens into the collection grid with a price on every card, ×N for
   duplicates, and group subtotals. "See prices for all N collections" under
-  Most valuable opens it.
+  Most valuable opens it, dearest objekt first. Cards have no colored border:
+  the bars already say how sure the price is.
+- **Lists go by single objekt**: most valuable, top 10 and biggest moves use one
+  copy's price, never × copies owned. Totals still count every copy.
 - **Embed = Share card (concept C)** at `og/route.tsx`: nickname, counted
   value, the 30d price sparkline and change, the member split, and the
   **priciest** counted objekts (by price per copy; ranking by total value just
