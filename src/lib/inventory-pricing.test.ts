@@ -5,6 +5,7 @@ import {
   fitExpectedPrices,
   guessPastSellers,
   guessSellers,
+  marketMove,
   type PricingCollection,
   pastPrice,
   trustFor,
@@ -144,6 +145,37 @@ describe("expected prices", () => {
     assert.ok(expectedFor(counts) < expectedFor() / 2);
   });
 
+  it("learns a member's price in one season", () => {
+    // One member's common objekts are dearer in this season but not others.
+    const seasons = ["Binary01", "Binary02", "Divine01", "Divine02"];
+    const collections = seasons.flatMap((season) =>
+      ["301Z", "302Z", "303Z", "304Z", "305Z", "306Z"].flatMap((no) =>
+        MEMBERS.map((m) =>
+          collection(m, no, {
+            season,
+            slug: `${season}-${m}-${no}`.toLowerCase(),
+          }),
+        ),
+      ),
+    );
+    const asked = "binary02-joobin-303z";
+    const expectedAt = (copies: number) =>
+      fitExpectedPrices(
+        collections,
+        new Map(
+          collections
+            .filter((c) => c.slug !== asked)
+            .map((c) => [
+              c.slug,
+              c.member === "JooBin" && c.season === "Binary02" ? 6 : 2,
+            ]),
+        ),
+        new Map(collections.map((c) => [c.slug, copies])),
+      ).get(asked) ?? 0;
+    assert.ok(expectedAt(800) > 2.5);
+    assert.ok(expectedAt(150) < 2.5);
+  });
+
   it("has nothing to say without priced peers", () => {
     const lonely = collection("JooBin", "000Z", {
       slug: "lonely",
@@ -237,6 +269,47 @@ describe("past price", () => {
       copies: 500,
     });
     near(then, 3.8);
+  });
+});
+
+describe("market move", () => {
+  it("is none without collections, and little from a few", () => {
+    assert.equal(marketMove([]), 1);
+    assert.ok(marketMove([{ ratio: 2, trust: 1 }]) < 1.2);
+  });
+
+  it("is what trusted collections did, whatever the rest ask", () => {
+    const moves = [
+      ...Array.from({ length: 50 }, () => ({ ratio: 1.2, trust: 1 })),
+      ...Array.from({ length: 50 }, () => ({ ratio: 100, trust: 0 })),
+    ];
+    near(marketMove(moves), 1.2, 0.02);
+  });
+
+  it("moves a past price only as far as its own ask isn't trusted", () => {
+    const day = { priceNow: 2, floorNow: 4, floorThen: 4, copies: 500 };
+    const at = (sellers: number) =>
+      pastPrice({
+        ...day,
+        sellersNow: sellers,
+        sellersThen: sellers,
+        market: 1.5,
+      });
+    near(at(5), 2);
+    assert.ok(at(1) > 2.5 && at(1) < 3);
+  });
+
+  it("can't lift a past price above that day's lowest ask", () => {
+    const then = pastPrice({
+      priceNow: 2,
+      floorNow: 2,
+      sellersNow: 1,
+      floorThen: 2,
+      sellersThen: 1,
+      copies: 5000,
+      market: 1.5,
+    });
+    near(then, 2);
   });
 });
 

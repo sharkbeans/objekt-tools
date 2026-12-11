@@ -98,6 +98,16 @@ const EFFECTS: Effect[] = [
     min: 3,
     damp: 1,
   },
+  // A member dearer or cheaper in one season. Rare drops go their own way,
+  // so each of those is alone in its group, which then says nothing.
+  {
+    key: (c, b) =>
+      b === "3" || b === "4"
+        ? `${c.artist}|${c.member}|${c.season}|${c.class}`
+        : c.slug,
+    min: 4,
+    damp: 4,
+  },
 ];
 /** A collection with none of these (class or season groups) has no estimate. */
 const ANCHORS = [1, 2, 3, 4];
@@ -298,7 +308,9 @@ export function guessPastSellers(day: {
  * A copy's price on a past day: today's price, moved by how far the lowest
  * ask has moved since, as far as the thinner of the two days is trusted. One
  * seller's $10 ask that later became five sellers at $2.50 counts as a small
- * drop, and an unchanged ask gaining sellers counts as none at all.
+ * drop, and an unchanged ask gaining sellers counts as none at all. The rest
+ * of the way it's moved with the market (`market`, see marketMove), though
+ * not to above that day's lowest ask.
  */
 export function pastPrice({
   priceNow,
@@ -307,6 +319,7 @@ export function pastPrice({
   floorThen,
   sellersThen,
   copies,
+  market = 1,
 }: {
   priceNow: number;
   floorNow: number;
@@ -314,12 +327,58 @@ export function pastPrice({
   floorThen: number;
   sellersThen: number;
   copies: number | undefined;
+  market?: number;
 }): number {
   if (floorNow <= 0 || floorThen <= 0) return priceNow;
+  const { ratio, trust } = pastMove({
+    floorNow,
+    sellersNow,
+    floorThen,
+    sellersThen,
+    copies,
+  });
+  const alone = priceNow * ratio ** trust;
+  return Math.min(alone * market ** (1 - trust), Math.max(alone, floorThen));
+}
+
+/** How a lowest ask compares with today's, and how far that's trusted. */
+export function pastMove({
+  floorNow,
+  sellersNow,
+  floorThen,
+  sellersThen,
+  copies,
+}: {
+  floorNow: number;
+  sellersNow: number;
+  floorThen: number;
+  sellersThen: number;
+  copies: number | undefined;
+}): { ratio: number; trust: number } {
   const sellers = Math.min(sellersNow, sellersThen);
   let ratio = floorThen / floorNow;
   if (sellers < CLIP_BELOW_SELLERS) {
     ratio = Math.min(CLIP, Math.max(1 / CLIP, ratio));
   }
-  return priceNow * ratio ** trustFor(sellers, copies);
+  return { ratio, trust: trustFor(sellers, copies) };
+}
+
+/** Fully trusted collections it takes to believe half their average move. */
+const MARKET_DAMP = 3;
+
+/**
+ * How all of a wallet's prices compare with today's on a past day: the
+ * average of its collections' moves, the more trusted ones counting more.
+ */
+export function marketMove(
+  moves: readonly { ratio: number; trust: number }[],
+): number {
+  let sum = 0;
+  let weight = 0;
+  for (const { ratio, trust } of moves) {
+    const clipped = Math.min(CLIP, Math.max(1 / CLIP, ratio));
+    sum += trust * Math.log(clipped);
+    weight += trust;
+  }
+  return Math.exp(sum / (weight + MARKET_DAMP));
 }

@@ -169,6 +169,8 @@ What each part is for, by cross-validation on held-out collections
   to 3%. Cream01 302Z has ~40 copies of most members, asking $60–620, and 755
   of HaSeul's, asking $2. How high they really go is unclear (see the one-vote
   rule above), but they're a world apart from $2.
+- **Member within a season and class**, from 250 copies up: the worst tenth
+  went from 1.50× off to 1.44×. Rarer ones were no better for it.
 
 ### Counting sellers
 
@@ -227,8 +229,8 @@ its group. There are no sales to test against, only other asks.
 One undercutter setting the price looks like a weakness but isn't: of 130
 sudden drops in a lowest ask, 76% were still there or lower two weeks later.
 
-Tried, and no better: more or finer groups in the fit (member × class, × season
-or × scarcity), adjusting for sellers who always ask high, a premium for low
+Tried, and no better: other groups in the fit (member × class or × scarcity,
+finer scarcity bands), more rounds, other damping, adjusting for sellers who always ask high, a premium for low
 serials (only #1 asks more, and 8 sellers is too few to say how much), and
 leaving out copies that can't be sent.
 
@@ -244,7 +246,12 @@ since, as far as the sellers back it** (`pastPrice`): the ratio of the two
 floors to the power of the trust (`trustFor`, on the thinner day's sellers),
 clipped to 5× either way under 3 sellers. So one seller's $10 ask for an objekt
 with 500 copies that became five sellers at $2.50 reads as $3.54 → $2.50, and an ask that only gains sellers
-doesn't move. This is an estimate: objekt.top records a day's floor, median
+doesn't move. The rest of the way it moves with the market
+(`marketMove`): the average move of the wallet's collections that day, by
+trust. Lowest asks fell 10–14% in 30 days; without this, thinly sold objekts
+hardly fell and the line started ~8% too low. On the largest wallet it makes
+the 30-day drop 1.22×, and its collections with 5+ sellers, which don't use
+it, fell 1.21×. "Biggest moves" leaves it out. This is an estimate: objekt.top records a day's floor, median
 and listing count, so a day's sellers are guessed (`guessPastSellers`). Their
 database also keeps a `pricedCount` per day that the API doesn't return;
 asking for it would make this much better. A day with no record carries the last price forward;

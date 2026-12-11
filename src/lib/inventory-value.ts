@@ -16,7 +16,9 @@ import {
   fitExpectedPrices,
   guessPastSellers,
   guessSellers,
+  marketMove,
   type PricingCollection,
+  pastMove,
   pastPrice,
   RARE_COPIES,
   trustFor,
@@ -877,14 +879,19 @@ const PAST_HISTORY_LIMIT = 100;
  * What a collection's copies were worth on each recorded day. objekt.top
  * records a day's floor, median and listing count, not its sellers, so those
  * are guessed and the price is how far the floor moved from today's, as far
- * as the sellers back it (see pastPrice). Approximate by nature.
+ * as the sellers back it, and the rest of the way how far `market` did (see
+ * pastPrice). Approximate by nature.
  */
 function pastPricer(
   snap: Snapshot,
   slug: string,
   points: readonly HistoryPoint[],
   count: SellerCount | undefined,
-): { now: number; on: (point: HistoryPoint) => number } {
+): {
+  now: number;
+  move: (point: HistoryPoint) => { ratio: number; trust: number };
+  on: (point: HistoryPoint, market?: number) => number;
+} {
   const last = points[points.length - 1];
   const floorNow = snap.market.get(slug)?.minPrice ?? last.floorUsd;
   // Sold out since its last record: that day's price still stands.
@@ -897,17 +904,21 @@ function pastPricer(
       copies,
       expected: snap.expectedBySlug.get(slug),
     }) ?? 0;
+  const moved = (point: HistoryPoint) => ({
+    floorNow,
+    sellersNow,
+    floorThen: point.floorUsd,
+    sellersThen: guessPastSellers(point),
+    copies,
+  });
   return {
     now,
-    on: (point) =>
-      pastPrice({
-        priceNow: now,
-        floorNow,
-        sellersNow,
-        floorThen: point.floorUsd,
-        sellersThen: guessPastSellers(point),
-        copies,
-      }),
+    move: (point) =>
+      floorNow > 0 && point.floorUsd > 0
+        ? pastMove(moved(point))
+        : { ratio: 1, trust: 0 },
+    on: (point, market) =>
+      pastPrice({ priceNow: now, market, ...moved(point) }),
   };
 }
 
@@ -966,6 +977,25 @@ export async function getWalletHistory({
     ),
   ].sort();
   const dayIndex = new Map(dates.map((date, i) => [date, i]));
+  const pricers = items.map((item, i) => {
+    const points = results[i];
+    return points?.length
+      ? pastPricer(snap, item.slug, points, sellers.get(item.slug))
+      : null;
+  });
+  // How the wallet's prices as a whole compare with today's, each day.
+  const moves = dates.map((): { ratio: number; trust: number }[] => []);
+  pricers.forEach((price, i) => {
+    const points = results[i];
+    if (!price || !points) return;
+    const byDay = new Map(points.map((p) => [p.date, p]));
+    let last: HistoryPoint | null = null;
+    dates.forEach((date, d) => {
+      last = byDay.get(date) ?? last;
+      if (last) moves[d].push(price.move(last));
+    });
+  });
+  const market = moves.map(marketMove);
   const blank = () => ({
     floorUsd: new Array<number>(dates.length).fill(0),
     medianUsd: new Array<number>(dates.length).fill(0),
@@ -988,8 +1018,8 @@ export async function getWalletHistory({
 
   items.forEach((item, i) => {
     const points = results[i];
-    if (!points?.length) return;
-    const price = pastPricer(snap, item.slug, points, sellers.get(item.slug));
+    const price = pricers[i];
+    if (!price || !points) return;
     changes.push({
       slug: item.slug,
       fromDate: points[0].date,
@@ -1000,7 +1030,7 @@ export async function getWalletHistory({
     const start = dayIndex.get(points[0].date) ?? 0;
     const inBasket = start === 0;
     if (inBasket) basket.size += 1;
-    const first = price.on(points[0]) * item.owned;
+    const first = price.on(points[0], market[start]) * item.owned;
     for (let d = 0; d < start; d++) priceFloorUsd[d] += first;
     let last: HistoryPoint | null = null;
     for (let d = start; d < dates.length; d++) {
@@ -1009,7 +1039,8 @@ export async function getWalletHistory({
       last = record ?? last;
       if (!last) continue;
       // The line ends on the headline's price.
-      const each = d === dates.length - 1 ? price.now : price.on(last);
+      const each =
+        d === dates.length - 1 ? price.now : price.on(last, market[d]);
       const floor = each * item.owned;
       const mid = floor * (last.medianUsd / last.floorUsd);
       series[item.tier].floorUsd[d] += floor;
@@ -1054,8 +1085,9 @@ export async function getWalletHistory({
       if (!points?.length) continue;
       const price = pastPricer(snap, line.slug, points, line.count);
       const byDay = new Map(points.map((p) => [p.date, p]));
+      const start = dayIndex.get(points[0].date) ?? 0;
       // Newest first, like the log.
-      const moves = deltas.get(line.slug) ?? [];
+      const trades = deltas.get(line.slug) ?? [];
       let copies = line.owned;
       let m = 0;
       let last: HistoryPoint | null = null;
@@ -1063,11 +1095,13 @@ export async function getWalletHistory({
       for (let d = 0; d < dates.length; d++) {
         last = byDay.get(dates[d]) ?? last;
         priceOn[d] =
-          d === dates.length - 1 ? price.now : price.on(last ?? points[0]);
+          d === dates.length - 1
+            ? price.now
+            : price.on(last ?? points[0], market[Math.max(d, start)]);
       }
       for (let d = dates.length - 1; d >= 0; d--) {
-        while (m < moves.length && moves[m].date > dates[d]) {
-          copies -= moves[m].delta;
+        while (m < trades.length && trades[m].date > dates[d]) {
+          copies -= trades[m].delta;
           m++;
         }
         const n = Math.max(0, copies);
