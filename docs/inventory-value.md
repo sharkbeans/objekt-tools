@@ -140,6 +140,10 @@ sellers the ask is first clipped to 5× the expected price. The result is never
 above the lowest ask, since nobody pays more than the cheapest copy. So a lone
 $3,000 ask on a $1.50 objekt counts as $1.60–2.60.
 
+Every copy counts on its own, at that full price: there's no discount for
+owning many (decided 2026-12-11). Sellers with many copies of something don't
+ask less for them, so any discount would be a guess.
+
 Objekts nobody asks a price for aren't in the total. They're shown apart,
 estimated at their expected price, except those with under 100 copies minted
 (`RARE_COPIES`), which are "too rare to estimate". Of ~2,100 such collections
@@ -327,11 +331,6 @@ stays in USD.
   request each), so on big wallets the line ends well below the headline. A
   line under it says so ("Top 300 collections only, 64% of the total"); a bulk
   history endpoint from objekt.top would fix it.
-- **Duplicates at the floor.** A wallet with 207 copies at a $4.50 floor
-  across 4 listings is counted at $932. The market couldn't absorb that many
-  at that price; on the large wallet, duplicates were $79.6k of $94k. A
-  market-depth discount is possible but makes the number harder to explain.
-  Not decided.
 - Production: a real route (probably a third tab next to Objekts and
   Grids & Progress on the collection page), production caching, and a polite
   request budget toward objekt.top.
