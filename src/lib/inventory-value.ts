@@ -369,32 +369,6 @@ function priceNow(
 }
 
 /**
- * The price (USD) of each collection, by collectionId ("Divine02 HaYeon
- * 306Z"), worked out as for a wallet. One without a price is left out.
- */
-export async function priceCollections(
-  collectionIds: readonly string[],
-): Promise<Map<string, number>> {
-  const snap = await getSnapshot();
-  const slugs = new Map(
-    collectionIds.flatMap((id) => {
-      const slug = snap.slugByCollectionId.get(id);
-      return slug ? [[id, slug] as const] : [];
-    }),
-  );
-  const sellers = await countSellers(
-    snap,
-    [...slugs.values()].map((slug) => ({ slug, owned: 1 })),
-  );
-  const prices = new Map<string, number>();
-  for (const [id, slug] of slugs) {
-    const price = priceNow(snap, slug, sellers.get(slug)?.sellers ?? 0);
-    if (price !== null) prices.set(id, price);
-  }
-  return prices;
-}
-
-/**
  * Valued wallets by address, so a refresh doesn't walk the wallet again
  * (78k objekts take ~5s). In memory like the market snapshot.
  */
