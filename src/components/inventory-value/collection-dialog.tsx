@@ -143,9 +143,7 @@ function CollectionDetail({
   const market = (part: MarketPart) =>
     !c.slug ? (
       part === "summary" && (
-        <p className="text-sm text-muted-foreground">
-          This collection isn't on objekt.top, so there's no market data.
-        </p>
+        <p className="text-sm text-muted-foreground">Not on objekt.top</p>
       )
     ) : error ? (
       part === "summary" && <p className="text-sm text-destructive">{error}</p>
@@ -190,14 +188,14 @@ function CollectionDetail({
                   {tierHint(c)}
                 </p>
               </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-[repeat(3,auto)] sm:justify-start sm:gap-x-6">
                 <Fact
-                  k={c.counted ? "Your value" : "Not counted"}
+                  k={c.counted ? "Total value" : "Not counted"}
                   v={
                     c.counted
                       ? `${c.estimated ? "~" : ""}${usd(c.valueUsd)}`
                       : c.naiveValueUsd !== null
-                        ? `asks ${usd(c.naiveValueUsd)}`
+                        ? `floor ${usd(c.naiveValueUsd)}`
                         : "—"
                   }
                   strong
@@ -207,7 +205,7 @@ function CollectionDetail({
                   v={`${c.estimated ? "~" : ""}${usd(c.priceUsd)}`}
                   sub={
                     c.adjusted
-                      ? `lowest ask ${usd(c.floorUsd)}`
+                      ? `floor ${usd(c.floorUsd)}`
                       : c.estimated
                         ? "estimate"
                         : c.tooRare
@@ -352,17 +350,17 @@ function Market({
         <BookPanel
           title={
             stats.total === 0 ? (
-              "Nobody is selling"
+              "No WTS listings"
             ) : (
               <>
                 <b className="text-foreground">
                   {stats.total.toLocaleString()}
                 </b>{" "}
-                for sale
+                WTS listing{stats.total === 1 ? "" : "s"}
                 {stats.floorPrice !== null && (
                   <>
                     {" "}
-                    starting at{" "}
+                    from{" "}
                     <b className="text-foreground">{usd(stats.floorPrice)}</b>
                   </>
                 )}
@@ -372,8 +370,11 @@ function Market({
           head={["Price", "Quantity"]}
           rows={book.rows.map((r) => [usd(r.price), r.qty.toLocaleString()])}
           tail={book.tail}
+          empty={stats.total === 0 ? "" : "No price set"}
           action={
-            <BookButton href={marketUrl(c)}>Buy on objekt.top</BookButton>
+            <BookButton href={marketUrl(c)} variant="outline">
+              Buy on objekt.top
+            </BookButton>
           }
           footer={
             detail.tradePosts && detail.tradePosts.have > 0 ? (
@@ -383,8 +384,8 @@ function Market({
                 rel="noopener noreferrer"
                 className="hover:text-foreground hover:underline"
               >
-                {detail.tradePosts.have} trade post
-                {detail.tradePosts.have === 1 ? "" : "s"} offer it
+                Offered in {detail.tradePosts.have} trade post
+                {detail.tradePosts.have === 1 ? "" : "s"}
               </a>
             ) : null
           }
@@ -394,20 +395,22 @@ function Market({
           title={
             detail.tradePosts ? (
               <>
+                Wanted in{" "}
                 <b className="text-foreground">
                   {detail.tradePosts.want.toLocaleString()}
                 </b>{" "}
-                trade post{detail.tradePosts.want === 1 ? "" : "s"} want this
+                trade post{detail.tradePosts.want === 1 ? "" : "s"}
               </>
             ) : (
               "Sell yours"
             )
           }
-          head={["If you list at", "Cheaper ahead"]}
+          head={["List at", "Cheaper listings"]}
           rows={book.rows.map((r) => [usd(r.price), r.ahead.toLocaleString()])}
-          empty="Nobody else is selling"
+          empty={stats.total === 0 ? "No competing listings" : "No prices yet"}
           action={
-            <BookButton href={profileUrl(c, nickname)} variant="outline">
+            // The main one: people are mostly looking at what they own.
+            <BookButton href={profileUrl(c, nickname)}>
               Sell on objekt.top
             </BookButton>
           }
@@ -417,10 +420,10 @@ function Market({
       {listings.length > 0 && (
         <details className="group space-y-2">
           <summary className="cursor-pointer text-sm font-semibold select-none">
-            Each listing
+            WTS listings{" "}
             <span className="font-normal text-muted-foreground">
-              {" "}
-              cheapest {listings.length}
+              {listings.length < stats.total && "cheapest "}
+              {listings.length}
             </span>
           </summary>
           <table className="w-full text-sm">

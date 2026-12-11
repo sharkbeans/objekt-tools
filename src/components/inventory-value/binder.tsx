@@ -111,7 +111,7 @@ export function Binder({
             onChange={(v) => setSort(v as Sort)}
             options={[
               ["floor", "Price each"],
-              ["value", "Value"],
+              ["value", "Total value"],
               ["serial", "Lowest serial"],
             ]}
           />
@@ -202,7 +202,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
             {counted
               ? `${c.estimated ? "~" : ""}${usd(c.priceUsd)}`
               : asking
-                ? `asks ${usd(c.floorUsd)}`
+                ? `floor ${usd(c.floorUsd)}`
                 : c.tooRare
                   ? "Too rare"
                   : "No price"}
@@ -218,7 +218,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
             : c.estimated
               ? "estimate"
               : c.adjusted
-                ? `asks ${usd(c.floorUsd)}`
+                ? `floor ${usd(c.floorUsd)}`
                 : c.owned > 1
                   ? `${usd(c.valueUsd)} for ${c.owned}`
                   : lowest

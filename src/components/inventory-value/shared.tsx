@@ -284,7 +284,7 @@ export function historyNote(
   if (share >= 100) return "";
   return priced > HISTORY_LIMIT
     ? `Top ${HISTORY_LIMIT} collections only, ${share}% of the total`
-    : `Objekts on sale only, ${share}% of the total`;
+    : `Objekts with WTS listings only, ${share}% of the total`;
 }
 
 /** The wallet's price history for its 300 most valuable priced collections. */

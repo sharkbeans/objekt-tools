@@ -182,30 +182,27 @@ function PortfolioSkeleton({
         </div>
       </section>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          "Objekts counted",
-          "Duplicates worth",
-          "Top 10 objekts",
-          "Not counted",
-        ].map((label) => (
-          <div
-            key={label}
-            className="rounded-lg border border-border bg-card p-4"
-          >
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              {label}
-            </p>
-            <p className="mt-1 text-2xl font-bold tracking-[-0.03em] tabular-nums">
-              <Ghost
-                text="000"
-                className="inline-block h-[1.2em] leading-[1.2em]"
-              />
-            </p>
-            <p className="mt-1 text-xs">
-              <Ghost text="of 000 transferable" />
-            </p>
-          </div>
-        ))}
+        {["Objekts counted", "Duplicates", "Top 10 objekts", "Not counted"].map(
+          (label) => (
+            <div
+              key={label}
+              className="rounded-lg border border-border bg-card p-4"
+            >
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {label}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-[-0.03em] tabular-nums">
+                <Ghost
+                  text="000"
+                  className="inline-block h-[1.2em] leading-[1.2em]"
+                />
+              </p>
+              <p className="mt-1 text-xs">
+                <Ghost text="of 000 transferable" />
+              </p>
+            </div>
+          ),
+        )}
       </section>
       <section className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-lg border border-border bg-card p-5">

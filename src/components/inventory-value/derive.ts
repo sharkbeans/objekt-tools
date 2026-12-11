@@ -73,13 +73,13 @@ export const CONFIDENCE: Record<
   unpriced: {
     label: "Low activity",
     bars: 1,
-    hint: "no price set",
+    hint: "no WTS price",
     color: FEW,
   },
   unlisted: {
     label: "Low activity",
     bars: 1,
-    hint: "nobody is selling it",
+    hint: "no WTS listings",
     color: FEW,
   },
 };

@@ -133,11 +133,10 @@ export function Portfolio({
               <InfoTip label="How the value is worked out">
                 <TipRows>
                   <TipRow mark={<TagIcon className="size-3.5" />}>
-                    Each objekt at its lowest asking price today
+                    Floor price on objekt.top
                   </TipRow>
                   <TipRow mark={<ConfidenceBars tier="few" />}>
-                    With fewer than 5 sellers, it's pulled toward what similar
-                    objekts ask, so one seller can't inflate it
+                    Under 5 sellers, adjusted to similar objekts
                   </TipRow>
                 </TipRows>
               </InfoTip>
@@ -227,10 +226,7 @@ export function Portfolio({
                 value={`${d.priciest[0].estimated ? "~" : ""}${usd(d.priciest[0].priceUsd)}`}
               />
             ) : (
-              <HighlightEmpty
-                label="Most expensive"
-                note="Nothing priced yet"
-              />
+              <HighlightEmpty label="Most expensive" note="No prices yet" />
             )}
           </ul>
           <div className="space-y-3">
@@ -284,14 +280,14 @@ export function Portfolio({
           note={`of ${data.totals.objekts.toLocaleString()} transferable`}
         />
         <Tile
-          label="Duplicates worth"
+          label="Duplicates"
           value={usd(d.sparesUsd)}
-          note={`${d.spareObjekts.toLocaleString()} spare copies`}
+          note={`${d.spareObjekts.toLocaleString()} extra copies`}
         />
         <Tile
           label="Top 10 objekts"
           value={`${Math.round(d.top10Share * 100)}%`}
-          note="of the total value"
+          note="of total value"
         />
         <Tile
           label="Not counted"
@@ -304,13 +300,13 @@ export function Portfolio({
                   <strong>
                     {(d.unvaluedObjekts - d.tooRareObjekts).toLocaleString()}
                   </strong>{" "}
-                  with nothing to compare to
+                  with no similar objekts
                 </TipRow>
               )}
               {d.tooRareObjekts > 0 && (
                 <TipRow mark={<GemIcon className="size-3.5" />}>
-                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> too rare:
-                  under 100 copies exist
+                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> too rare
+                  (under 100 minted)
                 </TipRow>
               )}
               <TipRow mark={<LockIcon className="size-3.5" />}>
@@ -355,7 +351,7 @@ export function Portfolio({
                     </p>
                     {c.adjusted && (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        asks {usd(c.floorUsd)}
+                        floor {usd(c.floorUsd)}
                       </p>
                     )}
                   </div>
@@ -454,7 +450,7 @@ export function Portfolio({
         <Panel
           title="Not counted"
           note={objekts(d.unvaluedObjekts)}
-          info="Too rare to price"
+          info="Too rare to estimate"
         >
           <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
             {d.unvalued.map((c) => (
