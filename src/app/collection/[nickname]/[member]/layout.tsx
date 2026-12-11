@@ -28,8 +28,8 @@ export default async function MemberDexLayout({
     <div className="mx-auto w-full max-w-[96rem] px-4 py-3 space-y-3 sm:py-6 sm:space-y-4">
       <Link
         href={sectionHref(
-          // Back to where member pages are opened from: the Progress tab.
-          `/collection/${encodeURIComponent(resolved.nickname)}?view=progress`,
+          // Back to where member pages are opened from: the Grids tab.
+          `/collection/${encodeURIComponent(resolved.nickname)}`,
           {
             currentSection: "collect",
           },

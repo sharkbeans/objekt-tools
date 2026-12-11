@@ -22,7 +22,7 @@ import { realMembersByArtist, type ValidArtist } from "@/lib/filters";
 import {
   type CollectionView,
   collectionView,
-  PROGRESS_VIEW,
+  VALUE_VIEW,
 } from "@/lib/owned-objekt-params";
 import { renderProgressCardToCanvas } from "@/lib/progress/progress-card-render";
 import type { ProgressRollup } from "@/lib/progress/types";
@@ -100,13 +100,13 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   const setActiveTab = useCallback(
     (next: CollectionView) => {
       // Both tabs are this one page, so only the URL changes (/@nick or
-      // /@nick/grids): no navigation, and neither tab loses what it loaded.
+      // /@nick/value): no navigation, and neither tab loses what it loaded.
       // Neither tab keeps anything else in the URL.
       window.history.replaceState(
         null,
         "",
         sectionHref(
-          `/collection/${encodeURIComponent(nickname)}${next === "progress" ? `?view=${PROGRESS_VIEW}` : ""}`,
+          `/collection/${encodeURIComponent(nickname)}${next === "value" ? `?view=${VALUE_VIEW}` : ""}`,
           { currentSection: "collect" },
         ),
       );
@@ -114,12 +114,12 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     [nickname],
   );
 
-  // Searching another collector from the Progress tab opens their Progress
-  // tab; from Value, the default, their page as it opens.
-  const buildProgressHref = useCallback((nextNickname: string) => {
+  // Searching another collector from the Value tab opens their Value tab;
+  // from Grids, the default, their page as it opens.
+  const buildValueHref = useCallback((nextNickname: string) => {
     const host = sectionForHostname(window.location.hostname);
     return sectionHref(
-      `/collection/${encodeURIComponent(nextNickname)}?view=${PROGRESS_VIEW}`,
+      `/collection/${encodeURIComponent(nextNickname)}?view=${VALUE_VIEW}`,
       host && host !== "root" ? { currentSection: host } : undefined,
     );
   }, []);
@@ -337,7 +337,7 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
           showLabel={false}
           placeholder="Search another Cosmo username"
           onNavigationChange={setSwitchingTo}
-          buildHref={activeTab === "progress" ? buildProgressHref : undefined}
+          buildHref={activeTab === "value" ? buildValueHref : undefined}
         />
       </div>
 
@@ -347,11 +347,11 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
         className="gap-4"
       >
         <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
-          <TabsTrigger value="value" className={VIEW_TAB_TRIGGER_CLASS}>
-            Value
-          </TabsTrigger>
           <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
             Grids &amp; Progress
+          </TabsTrigger>
+          <TabsTrigger value="value" className={VIEW_TAB_TRIGGER_CLASS}>
+            Value
           </TabsTrigger>
         </TabsList>
 
