@@ -27,11 +27,6 @@ export type Showcase = {
     firsts: ShowcaseCard[];
     /** The edition's reward SCOs (201Z, 202Z); the board shows the first. */
     rewards: ShowcaseCard[];
-    /**
-     * Each card's counted market price in USD, by card id, for the ones
-     * that have one. Missing when the market couldn't be reached.
-     */
-    pricesUsd?: Record<string, number>;
   };
   /** The match panel's two sides, in table order (4 across, 3 down). */
   mine: ShowcaseCard[];

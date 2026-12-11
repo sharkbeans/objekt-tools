@@ -1,7 +1,6 @@
 import { and, eq, ilike, inArray, max, or, sql } from "drizzle-orm";
 import { mirror } from "@/lib/db/indexer-mirror";
 import { collections } from "@/lib/db/indexer-schema";
-import { priceCollections } from "@/lib/inventory-value";
 import { getCached } from "@/lib/server-cache";
 import {
   pickShowcase,
@@ -74,40 +73,13 @@ async function loadShowcase(day: number): Promise<Showcase | null> {
     );
   const showcase = pickShowcase(rows, day);
   if (!showcase) return null;
-  return { ...showcase, grid: await withPrices(showcase.grid, rows) };
-}
-
-/**
- * The grid's cards priced from the market, for the value the panel counts
- * up. The market is someone else's API: if it's down, the board still
- * shows, just without a value.
- */
-async function withPrices(
-  grid: Showcase["grid"],
-  rows: readonly { id: string; collectionId: string }[],
-): Promise<Showcase["grid"]> {
-  const collectionIdById = new Map(rows.map((r) => [r.id, r.collectionId]));
-  const cards = [...grid.firsts, ...grid.rewards];
-  try {
-    const prices = await priceCollections(
-      cards.flatMap((c) => collectionIdById.get(c.id) ?? []),
-    );
-    const pricesUsd: Record<string, number> = {};
-    for (const card of cards) {
-      const price = prices.get(collectionIdById.get(card.id) ?? "");
-      if (price !== undefined) pricesUsd[card.id] = price;
-    }
-    return { ...grid, pricesUsd };
-  } catch (error) {
-    console.warn("Failed to price the home showcase grid", error);
-    return grid;
-  }
+  return showcase;
 }
 
 /** Today's home-page showcase, cached per Seoul day. */
 export function getShowcase(now = Date.now()): Promise<Showcase | null> {
   const day = showcaseDay(now);
-  return getCached(`home:showcase:v7:${day}`, CACHE_TTL_MS, () =>
+  return getCached(`home:showcase:v8:${day}`, CACHE_TTL_MS, () =>
     loadShowcase(day),
   );
 }
