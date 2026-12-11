@@ -451,7 +451,11 @@ export function Portfolio({
       </section>
 
       {!showAll && d.unvalued.length > 0 && (
-        <Panel title="Not counted" info="Too rare to price">
+        <Panel
+          title="Not counted"
+          note={objekts(d.unvaluedObjekts)}
+          info="Too rare to price"
+        >
           <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
             {d.unvalued.slice(0, 32).map((c) => (
               <button
@@ -703,11 +707,14 @@ function Tile({
 
 export function Panel({
   title,
+  note,
   info,
   children,
   className,
 }: {
   title: string;
+  /** Beside the title, muted: how many there are, say. */
+  note?: string;
   info?: string;
   children: React.ReactNode;
   className?: string;
@@ -718,6 +725,11 @@ export function Panel({
     >
       <h2 className="mb-3 flex items-center gap-1.5 font-bold tracking-[-0.02em]">
         {title}
+        {note && (
+          <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
+            {note}
+          </span>
+        )}
         {info && (
           <InfoTip label={`About ${title}`}>
             <p>{info}</p>
