@@ -23,6 +23,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "sync-indexer": "tsx scripts/sync-indexer.ts",
+    "inventory:check": "tsx scripts/inventory-prices.ts",
     "extension:build": "node extensions/discord-capture/build.mjs",
     "extension:test": "tsx --test extensions/discord-capture/src/*.test.ts",
     "extension:smoke": "NEXT_PUBLIC_APP_URL= EXTENSION_MATCH_URL=https://objekt.my npm run extension:build && node extensions/discord-capture/smoke.mjs",

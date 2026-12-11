@@ -1,349 +1,538 @@
 # Inventory value
 
-What a Cosmo wallet is worth, priced from objekt.top's public market
-listings. Like the inventory value sites for Steam, but built so a single
-seller can't inflate everyone's number.
+What a Cosmo wallet is worth, priced from WTS listings on objekt.top. It's the
+**Value** tab on a collector's page (`/@nick`).
 
-**Status:** objekt.top's owner has OK'd using their API for this (December
-2026). It ships as the **Value** tab on a collector's page (`/@nick`, the
-default tab; it replaced the Objekts tab, and `?view=objekts` links open it),
-and as the "Worth" chip on the home page's Grids panel. The concept pages
-under `/dev/inventory-value` stay dev-only.
+This is the reference for how it works and how to change it. If you change how
+prices work, update this file in the same commit.
 
-## Where things are
+**Contents**
 
-| Path | What |
+1. [How an objekt gets its price](#1-how-an-objekt-gets-its-price)
+2. [Worked examples](#2-worked-examples)
+3. [Settings](#3-settings)
+4. [How to change things](#4-how-to-change-things)
+5. [How accurate it is](#5-how-accurate-it-is)
+6. [Where the data comes from](#6-where-the-data-comes-from)
+7. [The price chart](#7-the-price-chart)
+8. [The page](#8-the-page)
+9. [Where the code is](#9-where-the-code-is)
+10. [Decisions](#10-decisions)
+11. [Tried and rejected](#11-tried-and-rejected)
+12. [Known issues](#12-known-issues)
+
+**Words used here**
+
+| Word | Meaning |
 |---|---|
-| `src/lib/inventory-pricing.ts` | How a price is worked out: expected prices, the blend, past days. No I/O; tests beside it |
-| `src/lib/inventory-value.ts` | Server side: market snapshot, seller counts, wallet valuation, price history, `priceCollections` |
-| `src/lib/market-sellers.ts`, `market-sellers.server.ts` | Who sells what: reads objekt.top's sale lists every few hours |
-| `src/lib/market-asks.ts`, `market-asks.server.ts` | Records what copies were asking and which likely sold |
-| `src/lib/inventory-market-api.ts` | Requests to objekt.top |
-| `src/lib/inventory-value-rate-limit.ts` | Per-minute budgets for the API below |
-| `src/app/api/inventory-value/route.ts` | `GET ?nickname=`: values a wallet |
-| `src/app/api/inventory-value/history/route.ts` | `POST {range, items}`: the wallet's value per day |
-| `src/app/api/inventory-value/detail/route.ts` | `GET ?slug=`: one collection's stats, cheapest listings, 30d history |
-| `src/app/api/inventory-value/rates/route.ts` | `GET`: USD value of each currency |
-| `src/components/inventory-value/` | The UI: `value-tab.tsx` (the collection page's tab), `portfolio.tsx` (concept A, with the binder inside), skeleton and placeholders |
-| `src/app/dev/inventory-value/` | Debug table (`/dev/inventory-value`), every number visible |
-| `src/app/dev/inventory-value/concepts/` | The concepts side by side (`/dev/inventory-value/concepts?nick=…`), incl. C, the share card |
-| `src/app/dev/inventory-value/og/route.tsx` | The share card as a 1200×630 link-preview image (`?nick=…`) |
+| Collection | One design, such as SeoYeon Binary02 402Z. A copy of it is an objekt |
+| Floor | The cheapest WTS listing with a price |
+| Minted | How many copies exist |
+| Expected price | What an objekt should ask, judging by similar ones |
+| Flat | The cheapest going price in a season and class |
+| Rare / common | Under 250 minted / 1,000 or more minted |
 
-Adds `chart.js` and `react-chartjs-2`.
+---
 
-## Data
+## 1. How an objekt gets its price
 
-### objekt.top endpoints used
+Only transferable objekts are valued, since the rest can't be sold. Every copy
+counts at full price, and a low serial adds nothing.
 
-Base: `https://objekt.top/api/v1` (docs at that URL, spec at `/spec.json`).
+| The objekt has | Its price is | Where |
+|---|---|---|
+| A floor, 5+ sellers | The floor | `fairPrice` |
+| A floor, 1–4 sellers | Between the floor and the expected price | `fairPrice` |
+| No floor, rare (or a Premier) | The expected price, following the same member's others | `followMembers` |
+| No floor, 250–999 minted | The expected price | `fitExpectedPrices` |
+| No floor, common | The flat for its season and class | `flatPrices` |
+| Nothing similar to go by | Not counted | |
 
-- `/market`: every collection's lowest price (`minPrice`, USD) and listing
-  `count`, which includes listings with no price.
-- `/collections`: maps our `collectionId` ("Divine02 HaYeon 306Z") to their
-  slug, and gives artist, season, class and online/offline for peer groups.
-- `/collections/rarity`: copies in existence per collection, for scarcity.
-- `/market/{slug}/history?range=7d|30d|90d|all`: daily floor, median and
-  listing count. Tracking began 2026-10-25.
-- `/lists/{slug}/export`: a seller's whole sale list as CSV. All ~550 are read
-  every 6 hours at most; see "Counting sellers".
-- `/market/{slug}/listings`: the detail panel, finding new sale lists, and
-  collections listed since the last scan (up to 50 per wallet valuation).
-- `/lists/{slug}`: whether a list is still public, for the odd doubtful one.
-- `/transfers/{address}`: a wallet's chart line, and where sold copies went.
+A price that isn't from a listing shows with a "~" and the word "estimate".
 
-  **The list we sent objekt.top's owner had `/listings` for the detail panel
-  only, and neither `/lists` endpoint nor keeping a record of asks, so check they're fine with these before
-  production.**
-- `/market/{slug}/stats`: the detail panel only.
-- `/market/rates`: USD value of one unit of each currency, cached 1 hour. Not
-  in the endpoint list we sent objekt.top's owner.
+### The expected price
 
-The `/market`, `/collections` and `/collections/rarity` snapshot is cached for
-30 minutes. Each collection's history is cached for 30 minutes too.
+A formula learns, from every collection with a floor, how much each of these
+changes a price:
 
-### What doesn't exist
+- **How rare it is:** under 20 minted, 20–99, 100–249, 250–999, 1,000+
+- **Class and season**, and whether it's digital or physical
+- **Member**, overall and in each season (the second from 250 minted up)
+- **Number** across members: if every other member's 317Z asks $10, so should
+  JooBin's
 
-- **No sale prices anywhere.** Cosmo transfers carry no price; payment
-  happens off-chain. Every number here is an **asking price** from
-  "Discoverable" Sale lists.
-- **No public bids.** objekt.top's want lists have no prices. Apollo
-  (apollo.cafe) has completed trades with amounts and buy listings, but they
-  aren't public: staff-only or internal server functions. Its public price
-  stats are per collection and much thinner than objekt.top's. We skipped
-  Apollo for now.
-- Discord `/match` parses ask and bid prices from pasted messages, but by
-  design never stores third-party message content (plan 035), so it can't
-  feed a price history.
+It then prices every collection from those, including ones nobody sells. Three
+things keep a silly listing from bending it:
+
+- It uses medians, not averages.
+- A collection counts more the more sellers it has, up to 5. A lone seller
+  usually asks more than five do.
+- For collections under 100 minted, one person selling several members' copies
+  of a drop counts once.
+
+In code it's a median polish on log prices (`fitExpectedPrices`). What it was
+found to be worth:
+
+- **Number across members:** guesses more than 2× off fell from 8% to 2%.
+- **Rarity:** under 100 minted, guesses more than 5× off fell from 16% to 3%.
+- **One vote per seller:** one person set 4 of the 5 prices for Cream01 302Z,
+  which put YooYeon's at $312 instead of $60.
+
+### Premiers
+
+Premiers (PCO) are like CS:GO knives: always worth a lot, whatever the number
+minted. SeoYeon's Atom02 401A has 549 copies and still asks $80, like ones with
+110. So Premiers are only compared with other Premiers, 401 and 402 count as
+the same number, and how many were minted is ignored.
+
+Before this rule, that $80 Premier was valued at $6: the formula had only seen
+ordinary objekts with 549 copies.
+
+To treat another class this way, add it to `PRIZED_CLASSES`.
+
+### Rare objekts: follow the member
+
+Members differ in popularity, and it shows most on rare objekts. So the expected
+price of a rare objekt, or any Premier, follows what that member's others of the
+same class ask:
+
+1. **Same member, same season.** SeoYeon Binary02 401 prices SeoYeon Binary02
+   402. Counts in full.
+2. **Same member, the seasons either side.** Atom02 and Cream02, if nothing in
+   Binary02 has a price. Counts half when there's one, two thirds when there
+   are two, since it's weaker evidence.
+3. **Neither:** the expected price as it is, which for a Premier is what the
+   season's other Premiers ask.
+
+With several to go by, it takes their median. Two details:
+
+- **Only ones about as rare are compared**, within 2.5× as many minted. Mayu's
+  Ever01 401A asks $35 but has 641 copies, so it says nothing about her 402Z,
+  which has about 60 and is worth around $120.
+- **It compares each with its own expected price, rather than copying the
+  price.** If SeoYeon's 401 asks 1.3× what's expected of a 401, her 402 is
+  worth 1.3× what's expected of a 402. Copying prices straight across was off
+  by 9× for Doubles, since a member's Doubles run from 40 copies to 10,000.
+
+One listing can't move it more than 3× either way. Seasons are put in order by
+when their objekts came out, so a new season needs no changes.
+
+### Common objekts: the flat
+
+A common objekt nobody sells is worth the cheapest price going for its season
+and class, whichever member or number. It's taken a tenth of the way up from
+the bottom, so one stray $0.01 listing doesn't set it. With under 10 collections
+to go by, that is the very cheapest; with under 3, there's no flat.
+
+This only applies without a floor. With one, its own listings decide.
+
+### Few sellers: how far the floor is trusted
+
+A floor from one seller could be anything, so it's mixed with the expected
+price (`trustFor`). This is how much the floor counts:
+
+| Minted | 1 seller | 2 | 3 | 4 | 5+ |
+|---|---|---|---|---|---|
+| Under 100 | 33% | 50% | 73% | 89% | 100% |
+| 100–999 | 25% | 40% | 67% | 86% | 100% |
+| 1,000+ | 5% | 10% | 42% | 72% | 100% |
+
+- **The price is never above the floor**, since nobody pays more than the
+  cheapest listing.
+- With 1–2 sellers, the floor is first cut to 5× the expected price.
+- With no expected price, 3 sellers are needed, or it isn't counted.
+
+The numbers are the credibility formula insurers use, sellers ÷ (sellers + K).
+K comes from how often other sellers agree with the first: about a quarter of
+the way for rarer objekts, almost never for common ones. From 3 sellers it's
+raised to reach 100% at 5, where everyone can check the price on objekt.top.
+
+---
+
+## 2. Worked examples
+
+Real ones from 2026-12-11. For any objekt:
+`npm run inventory:check -- binary02-seoyeon-402z`
+
+| Objekt | Minted | Floor | Sellers | Price | Why |
+|---|---|---|---|---|---|
+| JooBin Binary02 317Z | 603 | $3,000 | 1 | $2.25 | One silly listing. Others ask $1.50; the floor is cut to $7.50 and counts 25% |
+| SeoYeon Atom02 401A | 549 | $80 | 1 | $78 | A Premier, and similar ones ask $77 |
+| SeoYeon Binary02 402Z | 63 | none | 0 | ~$100 | What Binary02 Premiers ask. SeoYeon's one priced Premier is the 401A above, but 549 copies is too many to compare with 63 |
+| SeoYeon Divine01 205Z | 1,867 | $2 | 8 | $2 | 5+ sellers, so the floor |
+| Kaede Binary01 217A | 1,733 | none | 0 | ~$2.50 | Common, so the Binary01 Special flat |
+
+---
+
+## 3. Settings
+
+### Prices: `src/lib/inventory-pricing.ts`
+
+| Setting | Now | What it does |
+|---|---|---|
+| `FULL_TRUST_SELLERS` | 5 | Sellers at which the price is simply the floor |
+| `CLIP` | 5 | With 1–2 sellers, the floor is cut to this many × expected |
+| `MEMBER_PRICED_COPIES` | 250 | Under this many minted, follow the member |
+| `SIMILAR_COPIES` | 2.5 | How alike two mint counts must be to compare |
+| `MEMBER_CAP` | 3 | The most that following the member can move a price |
+| `PRIZED_CLASSES` | Premier | Classes compared only with themselves |
+| `COMMON_COPIES` | 1,000 | From this many minted, use the flat when there's no floor |
+| `FLAT_SHARE` | 0.1 | How far up from the cheapest the flat is. 0 is the very cheapest, 0.5 the middle |
+| `FLAT_MIN` | 3 | Collections with a floor needed for a flat |
+| `RARE_COPIES` | 100 | Under this many minted, a sole seller gets one vote per drop |
+| `sellersForHalfTrust` | 2 / 3 / 19 | K in the trust table: under 100 / 100–999 / 1,000+ minted. Higher trusts the floor less |
+| `scarcity` | 20, 100, 250, 1,000 | Where the rarity groups split |
+| `EFFECTS` | 9 rows | What the expected price learns from |
+| `MARKET_DAMP` | 3 | Holds back the chart's market move in small wallets |
+
+### Everything else
+
+| Setting | Now | File | What it does |
+|---|---|---|---|
+| `SOLID_SELLERS`, `THIN_SELLERS` | 5, 3 | `inventory-value.ts` | Sellers for High and Medium activity |
+| `CONFIDENCE` | | `components/inventory-value/derive.ts` | Names and colors of the activity groups |
+| `SNAPSHOT_TTL_MS` | 30 min | `inventory-value.ts` | How long prices are kept |
+| `WALLET_TTL_MS` | 10 min | `inventory-value.ts` | How long a valued wallet is kept |
+| `TTL_MS` | 6 h | `market-sellers.server.ts` | How often sale lists are read |
+| `HISTORY_LIMIT` | 300 | `components/inventory-value/shared.tsx` | Collections the chart covers |
+| `LIMITS` | 10–90 a min | `inventory-value-rate-limit.ts` | Requests each visitor may make |
+
+---
+
+## 4. How to change things
+
+**Always, for a price change:**
+
+1. `npm run inventory:check` before, and keep the table.
+2. Make the change.
+3. `npm run inventory:check` again. Lower is better in the two "off by" columns;
+   closer to 1 is better in the last.
+4. `npm test`
+5. Look at a few wallets, including a big one with everything from Premiers to
+   bulk commons.
+6. Update this file.
+
+| To… | Change |
+|---|---|
+| See why an objekt costs what it does | `npm run inventory:check -- <slug>` |
+| Treat another class like Premiers | Add it to `PRIZED_CLASSES` |
+| Make more objekts follow the member | Raise `MEMBER_PRICED_COPIES` |
+| Trust a neighbouring season more | The `weight` line in `followMembers` |
+| Make the flat higher | Raise `FLAT_SHARE`. 0.5 is closest to real floors |
+| Give the flat to fewer objekts | Raise `COMMON_COPIES` |
+| Trust lone sellers more | Lower the numbers in `sellersForHalfTrust` |
+| Rename an activity group | `CONFIDENCE` in `derive.ts`, and the labels in `SureBar` (`portfolio.tsx`) and `TierLegend` (`binder.tsx`) |
+| Change who's in a group | `SOLID_SELLERS` and `THIN_SELLERS`. `FULL_TRUST_SELLERS` should match the first |
+
+The page keeps a valued wallet for 10 minutes, so press Refresh to see a change.
+
+**Running it locally:** the wallet's objekts come from the indexer
+(`INDEXER_DATABASE_URL`), or objekt.top without it. Nicknames need a working
+Cosmo token. After an indexer failure the app skips it for 60 seconds.
+`/dev/inventory-value` shows every number in a table.
+
+---
+
+## 5. How accurate it is
+
+There are no sale prices anywhere, so this can only be checked against other
+asking prices. Both checks are from 2026-12-11.
+
+**Estimates**, by hiding each real floor and guessing it
+(`npm run inventory:check`):
+
+| | Tested | Typically off by | Worst tenth | Total (1 = right) |
+|---|---|---|---|---|
+| Premier | 33 | 1.13× | 1.33× | 1.01 |
+| Under 50 minted | 90 | 1.32× | 3.62× | 0.76 |
+| 50–99 | 231 | 1.22× | 2.30× | 1.00 |
+| 100–249 | 1,269 | 1.18× | 1.76× | 0.92 |
+| 250–999 | 4,401 | 1.09× | 1.66× | 0.78 |
+| 1,000+ | 5,444 | 1.26× | 2.17× | 0.68 |
+
+- **1,000+ is low on purpose.** The flat is the cheapest going price, not
+  a typical one.
+- **Under 50 minted is the weakest**, and tends low. Under 20 there are few
+  listings to learn from at all.
+
+**What the main settings change** in that table:
+
+| Try | Group | Typical / worst tenth / total |
+|---|---|---|
+| As it is | 1,000+ | 1.26× / 2.17× / 0.68 |
+| `FLAT_SHARE` 0 (the very cheapest) | 1,000+ | 1.87× / 3.34× / 0.51 |
+| `FLAT_SHARE` 0.5 (the middle) | 1,000+ | 1.09× / 2.00× / 0.94 |
+| No flat, just the expected price | 1,000+ | 1.09× / 1.68× / 0.93 |
+| As it is | Under 50 | 1.32× / 3.62× / 0.76 |
+| No 2.5× limit (`SIMILAR_COPIES`) | Under 50 | 1.39× / 2.91× / 0.72 |
+| Only Premiers follow the member | Under 50 | 1.39× / 2.74× / 0.73 |
+| As it is | 100–249 | 1.18× / 1.76× / 0.92 |
+| Only Premiers follow the member | 100–249 | 1.19× / 1.92× / 0.89 |
+
+So following the member makes most rare prices closer, but the worst ones under
+50 minted further off. For Premiers it hardly matters yet: only 33 have a
+floor, so there's rarely another of the same member's to follow.
+
+**Few sellers**, by taking collections with 5+ sellers and keeping only some:
+
+| Typical / worst tenth | 1 seller | 2 | 3 |
+|---|---|---|---|
+| Just the floor | 1.33× / 2.50× | 1.07× / 1.78× | 1.00× / 1.50× |
+| Our price | 1.04× / 1.50× | 1.03× / 1.44× | 1.00× / 1.36× |
+
+**A sample wallet**, 36,138 transferable objekts of 5,499 collections:
+
+| | Value |
+|---|---|
+| High activity | $37,134 |
+| Medium activity | $27,291 |
+| Low activity, with a floor | $28,402 |
+| Low activity, estimates | $37,584 |
+| **Total** | **$130,410** |
+| Floor × copies, with no pricing rules | $299,994 |
+
+$30,745 of the estimates is objekts under 100 minted, and about $10,300 of it
+under 20. Before rare objekts counted, the total was $98,595.
+
+**Where it's weak**
+
+- People ask more than things sell for, so every number is likely a bit high.
+- A rare objekt with one seller is undervalued if it really is that special.
+- One seller listing a whole drop can raise its expected price, over 100 minted.
+- Big stacks count at full price, though nobody could sell 384 copies at once.
+
+---
+
+## 6. Where the data comes from
+
+Everything is from objekt.top's public API, `https://objekt.top/api/v1` (docs
+at that URL, spec at `/spec.json`). The owner OK'd using it in December 2026.
+
+| Endpoint | For | How often |
+|---|---|---|
+| `/market` | Every collection's floor, and how many listings | 30 min |
+| `/collections` | Class, season, member, release date | 30 min |
+| `/collections/rarity` | How many minted | 30 min |
+| `/lists/{slug}/export` | A seller's whole sale list | All ~550, at most every 6 h |
+| `/lists/{slug}` | Whether a list is still public | Rarely |
+| `/market/{slug}/listings` | The pop-up, finding new sale lists | When needed; up to 50 per wallet |
+| `/market/{slug}/stats` | The pop-up | When opened |
+| `/market/{slug}/history` | The chart. Starts 2026-10-25 | Up to 300 per wallet, kept 30 min |
+| `/transfers/{address}` | "Your wallet" line, where sold copies went | When needed |
+| `/market/rates` | Currencies | 1 h |
+
+> **Before production:** the list of endpoints we sent the owner had
+> `/listings` for the pop-up only. It didn't have the two `/lists` endpoints,
+> `/market/rates`, reading other sellers' transfers, or keeping a record of
+> asking prices. Check they're fine with these.
+
+**What doesn't exist:**
+
+- **Sale prices.** Transfers carry no price, and payment happens elsewhere.
+- **Public bids.** objekt.top's want lists have no prices. Apollo (apollo.cafe)
+  has trades with amounts, but not publicly.
+- Discord `/match` reads prices from pasted messages but by design never stores
+  them (plan 035).
+
+### Counting sellers
+
+objekt.top counts listings, not sellers, and over half have no price: JooBin
+317Z's 28 listings were mostly one person's. Asking collection by collection
+takes 14,000 requests, but the whole market is ~550 sale lists, so
+`market-sellers.ts` reads those:
+
+1. Read every list known from last time.
+2. Add up their objekts per collection and compare with `/market`'s counts.
+   They match for 99.7%.
+3. Where some are missing, ask `/listings` who has them, read any new list, and
+   repeat.
+
+The first time takes ~730 requests, and ~550 after that, however many wallets
+are valued. It runs in the background 4 at a time, gives up after 20 failures,
+and is kept in Redis (`inventory-value:market-sellers:v2`). Only the very first
+run makes a page wait, up to 20 seconds. Checked against live listings, it was
+right for 150 of 150.
+
+A collection missing from it, likely just listed, is looked up if it matters to
+the wallet's value, and otherwise guessed.
 
 ### Likely sales
 
-Since nobody records sales, we record what we can see of them (from
-2026-12-11; `market-asks.ts`, table `market_ask`). Each scan of the sale lists
-(see "Counting sellers") saves what every copy was asking: one row per copy
-per price, with when it appeared and ended. When an ask ends, the seller's
-transfers (`/transfers/{address}`, up to 60 sellers a scan) say whether the
-copy went to another wallet:
+Since nobody records sales, we record what can be seen of them, from 2026-12-11
+(`market-asks.ts`, table `market_ask`). **Nothing uses this for prices yet.**
+
+Each read of the sale lists saves what every copy was asking, one row per copy
+per price. When a listing goes, the seller's transfers say whether the copy was
+sent to someone:
 
 | `outcome` | Meaning |
 |---|---|
 | `sent` | Went to someone: **a likely sale at about that price** |
 | `spun` | Put into Cosmo's spin |
 | `removed` | Taken down, and still not sent 3 days later |
-| `repriced` | The seller changed the price; a new row follows |
-| null, ended | Not known yet: checked again after 3 days |
+| `repriced` | The price changed; a new row follows |
+| empty, but ended | Not known yet, checked again after 3 days |
 
-In production `/api/cron/refresh-market-sellers` keeps it going; elsewhere it
-only runs while someone values wallets. Nothing uses it for prices yet. Before
-anything does, mind that:
-
-- It can't see haggling, swaps, gifts, or a seller's own second wallet. Copies
-  sent back the other way, or many to one wallet at once, hint at those;
-  transfers are public for good, so that can be worked out later.
-- Only copies with a token and a price are followed: ~44,500 of ~97,500
-  listings.
-- If `ended_at` is long after `last_seen_at`, scans had a gap and the price may
-  have changed unseen.
+In production a cron job (`/api/cron/refresh-market-sellers`) keeps it going.
+Elsewhere it only runs while someone values a wallet.
 
 ```sql
 select slug, count(*), percentile_cont(0.5) within group (order by price_usd)
 from market_ask where outcome = 'sent' group by slug order by 2 desc;
 ```
 
-Tested on 42 copies sellers really sent: all found, with the right wallet.
+Before using it for prices:
 
-## How a price is worked out
+- It can't see haggling, swaps, gifts, or a seller's own second wallet.
+- Only copies with a serial and a price are followed, about 44,500 of 97,500
+  listings.
+- If `ended_at` is long after `last_seen_at`, there was a gap, and the price may
+  have changed unseen.
 
-The big number is every transferable objekt with a price. Non-transferable
-copies can't be sold, so they're left out; the page says how many.
+Tested on 42 copies that really were sent: it found all of them.
 
-A copy's price blends two things (`fairPrice`):
+---
 
-- **Its own lowest ask**, as far as it's trusted (`trustFor`, below).
-- **Its expected price**, what similar objekts ask, for the rest.
+## 7. The price chart
 
-| Copies minted | 1 seller | 2 | 3 | 4 | 5+ |
-|---|---|---|---|---|---|
-| Under 100 | 33% | 50% | 73% | 89% | 100% |
-| 100–999 | 25% | 40% | 67% | 86% | 100% |
-| 1,000+ | 5% | 10% | 42% | 72% | 100% |
-
-It's the credibility formula insurers use, sellers ÷ (sellers + K). K comes
-from how far one seller's ask above the expected price says the others ask
-more too: about a quarter of the way for rarer objekts, almost none for common
-ones. From 3 sellers it's raised to reach 100% at 5, where the price becomes
-simply the lowest ask: lower trust there would only move totals 1–3%, and a
-price everyone can see on objekt.top is easier to believe.
-
-The blend is geometric (prices scale by multiples, not dollars). With under 3
-sellers the ask is first clipped to 5× the expected price. The result is never
-above the lowest ask, since nobody pays more than the cheapest copy. So a lone
-$3,000 ask on a $1.50 objekt counts as $1.60–2.60.
-
-Every copy counts on its own, at that full price: there's no discount for
-owning many (decided 2026-12-11). Sellers with many copies of something don't
-ask less for them, so any discount would be a guess.
-
-Objekts nobody asks a price for count at their expected price, as low activity
-and marked "~" (decided 2026-12-11; before, they were shown apart from the
-total). Not counted: those with under 100 copies minted
-(`RARE_COPIES`), which are "too rare to estimate". Of ~2,100 such collections
-only ~310 have a price at all, and those few run from $20 to $600; they made
-up 83% of one wallet's $38.8k estimate, which is $6.8k without them.
-
-### Expected price
-
-`fitExpectedPrices` fits log prices on every priced collection: scarcity band
-(copies minted), class, season, online/offline, member and collection number,
-additively, with medians (Tukey's median polish) so wild asks can't bend it.
-A collection's vote counts once per seller naming a price, up to 5: a lone
-ask is usually dearer than five sellers' lowest, so without this expected
-prices ran ~13% high. A group needs 3+ priced collections to count, and all those whose only
-seller is the same person share one vote, at their median. That's checked for
-collections under 100 copies, where one person often sells a drop's every
-member: one seller alone set 4 of Cream01 302Z's 5 prices, which put YooYeon's
-at $312 instead of $60. It covers ~17,100 of ~17,400
-collections and takes ~0.2s per snapshot.
-
-What each part is for, by cross-validation on held-out collections
-(2026-12-11):
-
-- **Collection number** across members ("317Z"): predictions more than 2× off
-  went from 8% to 2% on collections with 10+ listings.
-- **Scarcity**: under 100 copies, predictions more than 5× off went from 16%
-  to 3%. Cream01 302Z has ~40 copies of most members, asking $60–620, and 755
-  of HaSeul's, asking $2. How high they really go is unclear (see the one-vote
-  rule above), but they're a world apart from $2.
-- **Member within a season and class**, from 250 copies up: the worst tenth
-  went from 1.50× off to 1.44×. Rarer ones were no better for it.
-
-### Counting sellers
-
-`/market` counts listings, not sellers, and over half of all listings have no
-price. Real sellers per collection would be 14,000 `/listings` requests. But
-the whole market is ~550 people's sale lists, and `/lists/{slug}/export`
-returns a whole one (`market-sellers.ts`):
-
-1. Read every list known from last time.
-2. Add up their objekts per collection (one on two lists counts once) and
-   compare with `/market`'s counts. They match for 99.7% of collections.
-3. For collections that come up short, ask `/listings` who sells them, read
-   any list we didn't know, and repeat.
-
-From nothing that's ~730 requests and 2 MB; afterwards ~550, at most every 6
-hours, however many wallets are valued. It runs in the background 4 at a time,
-gives up after 20 failures, and is kept in Redis
-(`inventory-value:market-sellers:v2`) so restarts don't rescan. Only the very
-first scan makes a page wait, up to 20s. Checked against live `/listings`: the
-seller count was right for 150 of 150 collections.
-
-A collection missing from the scan, most likely listed since, is looked up
-where that changes the wallet's value (at most 50 per valuation). Otherwise
-it's guessed from the listing count and has no rating (`unchecked`): 0% of the
-value of all 8 wallets tried.
-
-| Tier | Sellers naming a price | Counted |
+| Line | Shows | Moves with |
 |---|---|---|
-| High activity (`liquid`) | 5+ | yes |
-| Medium (`thin`) | 3–4 | yes |
-| Low (`few`) | 1–2 | yes, mostly at the expected price |
-| No rating (`unchecked`) | not looked up yet | yes |
-| Low (`unpriced`) | listed, but no price set (QYOP, set-only) | at the expected price, unless too rare |
-| Low (`unlisted`) | 0 | at the expected price, unless too rare |
+| **Your wallet** (solid) | What the wallet held each day | Prices and trades |
+| **Current collection** (dashed) | What it holds now, at each day's prices | Prices only |
 
-### How well it does
+The gap between them is trades.
 
-Collections with 5+ sellers, keeping only k of them at random, against their
-real lowest ask ("typical / worst tenth" is how many times off):
+**A past day's price** (`pastPrice`) is today's price, moved by:
 
-| | 1 seller | 2 sellers | 3 sellers |
-|---|---|---|---|
-| Lowest ask alone | 1.33× / 2.50× | 1.07× / 1.78× | 1.00× / 1.50× |
-| The blend | 1.04× / 1.50× | 1.03× / 1.44× | 1.00× / 1.36× |
+- **how far its floor has moved since**, as far as that's trusted, using the
+  table in section 1 for whichever day had fewer sellers;
+- **how far the wallet's prices moved overall** (`marketMove`), for the rest.
+  Floors fell 10–14% in 30 days, and without this, objekts with few sellers
+  hardly fell.
 
-Always taking the lower of the ask and the expected price scored slightly
-better still, but could never show that an objekt is really worth more than
-its group. There are no sales to test against, only other asks.
+objekt.top records a day's floor, median and number of listings but not its
+sellers, so those are guessed (`guessPastSellers`). **Treat the chart as an
+estimate.** Their database has a daily count of priced listings that the API
+leaves out; asking for it would help a lot.
 
-### Where it's weak
+Other details:
 
-- **One seller listing a whole drop** across members can raise its expected
-  price, over 100 copies (under that, they get one vote).
-- A premium objekt with 1–2 sellers is undervalued until more list it.
+- It covers the 300 most valuable collections with a floor. A note under it
+  says so, and what share of the total that is.
+- A day with no record uses the last price. Days before a collection's first
+  record use the first.
+- "Your wallet" replays transfers backwards from today. Up to 100 collections no
+  longer held are priced too. If transfers can't be read that far back, only the
+  other line shows.
+- "Biggest moves" only counts collections priced from the range's first day, and
+  leaves out changes under 1%, which are exchange rates.
 
-One undercutter setting the price looks like a weakness but isn't: of 130
-sudden drops in a lowest ask, 76% were still there or lower two weeks later.
+---
 
-Tried, and no better: other groups in the fit (member × class or × scarcity,
-finer scarcity bands), more rounds, other damping, adjusting for sellers who always ask high, a premium for low
-serials (only #1 asks more, and 8 sellers is too few to say how much), and
-leaving out copies that can't be sent.
+## 8. The page
 
-The first version (December 2026) counted collections with 3+ listings at
-their floor, capped at 20× similar ones. It failed because listings without a
-price counted, so one ask could pass as 28.
+Top to bottom:
 
-## Price history
+| Part | Shows |
+|---|---|
+| Headline | The total, and how much is from high, medium and low activity |
+| Chart | Section 7 |
+| Tiles | Objekts counted, duplicates, top 10, not counted |
+| Most valuable, Biggest moves | One copy's price, never × copies owned |
+| By member, By season | Totals |
+| All objekts | Every collection with its price |
+| Not counted | Anything with nothing similar to go by |
 
-The wallet's value per day: each collection's price that day × copies owned
-today. A past price is **today's price, moved by how far the floor has moved
-since, as far as the sellers back it** (`pastPrice`): the ratio of the two
-floors to the power of the trust (`trustFor`, on the thinner day's sellers),
-clipped to 5× either way under 3 sellers. So one seller's $10 ask for an objekt
-with 500 copies that became five sellers at $2.50 reads as $3.54 → $2.50, and an ask that only gains sellers
-doesn't move. The rest of the way it moves with the market
-(`marketMove`): the average move of the wallet's collections that day, by
-trust. Lowest asks fell 10–14% in 30 days; without this, thinly sold objekts
-hardly fell and the line started ~8% too low. On the largest wallet it makes
-the 30-day drop 1.22×, and its collections with 5+ sellers, which don't use
-it, fell 1.21×. "Biggest moves" leaves it out. This is an estimate: objekt.top records a day's floor, median
-and listing count, so a day's sellers are guessed (`guessPastSellers`). Their
-database also keeps a `pricedCount` per day that the API doesn't return;
-asking for it would make this much better. A day with no record carries the last price forward;
-days before a collection's first record count nothing.
+**Activity groups**
 
-**Two lines, named for what they answer.** "Your wallet" (solid): what the
-wallet held each day, at that day's prices. "Today's transferable objekts" (dashed): the
-objekts held now, as if held all along (`priceFloorUsd`). The gap between
-them is trades. The first version had two lines called "Inventory value" and
-"Same objekts" that nobody could tell apart; the names and the ⓘ (same text
-next to the change rows and the legend) are what make this pair readable.
-Each line has its own change row under the headline, with its legend swatch.
+| Group | Sellers with a price | In the code |
+|---|---|---|
+| High activity | 5+ | `liquid` |
+| Medium activity | 3–4 | `thin` |
+| Low activity | 0–2 | `few`, `unpriced`, `unlisted` |
+| None shown | Not looked up yet | `unchecked` |
 
-**"Your wallet"** (`held.floorUsd`) follows the wallet's transfers. With only
-the other line, readers took a dip to mean "I sent objekts away".
-Replaying transfers: copies at the end of day D = today's copies − received
-after D + sent after D. Price rules are the same as `priceFloorUsd` (carry
-forward, first price backfilled before a collection's first record). The
-tooltip shows objekts held that day.
+**Wording and style rules**
 
-- **Transfers** come from objekt.top's `/transfers/{address}` (150 a page,
-  newest first; it already lists Abstract history under the Base address and
-  has no remint spike on 2026-12-07). Cached per address for 5 min; a refresh
-  reads only until it reaches a transfer it already has. At most 10 pages per
-  read, so a busy wallet's "All" falls back.
-- **Only objekts transferable today** are replayed, matching the headline.
-- **Collections only held in the past** need their own price history: up to
-  100 more history requests (cached 30 min).
-- **Fallback:** if transfers can't be read back to the range's start, `held`
-  is null and the page shows only the "Today's transferable objekts" line.
-- The share card and `og` image still use `priceFloorUsd`.
+- Say **WTS listings** and **floor**. Not "selling", "for sale", "asks" or
+  "lowest ask".
+- Short labels. No sentences explaining how a number was worked out; that goes
+  here.
+- No colored borders on cards. The bars already show the group.
+- Sell is the main button in the pop-up, since people mostly look at their own.
+- Green and red changes always have ▲ or ▼ too.
 
-"Biggest moves" and the biggest drop and rise are one objekt's price change,
-not times the copies owned: −$384 for 384 copies that went $3 → $2 read as one
-objekt losing $384. Only for collections priced since the start of the range. Changes under 1% are
-exchange rates and left out.
+**Currency:** worked out in USD and converted for display (`money.ts`). The
+choice is saved in the browser; `?currency=KRW` overrides it. Otherwise it's
+guessed from the time zone, then the language. The chart uses today's rate for
+every day.
 
-## Currency
+**Link preview** (`src/app/dev/inventory-value/og/route.tsx`): total, 30-day
+chart, member split and priciest objekts. It always returns an image, because
+Discord remembers a failed one.
 
-Everything is worked out in USD; only what's
-on screen is converted (`concepts/money.ts`). The picker saves to
-localStorage; `?currency=KRW` wins over it and is how the share image gets it.
-With neither, it guesses from the browser's time zone, then its language
-region (`guessCurrency`), so there's no location prompt; anywhere else gets USD.
-Rates are objekt.top's (Frankfurter, daily), the same ones behind its
-`usdPrice`. The history chart uses today's rate for every day. The debug table
-stays in USD.
+---
 
-## UI decisions
+## 9. Where the code is
 
-- **Page = Portfolio (concept A).** Headline value with a bar showing how much
-  comes from 5+, 3–4 and 0–2 sellers; what's not counted and why; the value chart
-  ("Your wallet" vs "Today's transferable objekts", 7D/30D/90D/All); info cards (objekts counted,
-  duplicates' value, top-10 share, not counted); most valuable; biggest moves;
-  value by member and season; a "Not counted" panel.
-- **Binder (concept B) inside A, collapsed.** An "All objekts" section that
-  opens into the collection grid with a price on every card, ×N for
-  duplicates, and group subtotals. "See prices for all N collections" under
-  Most valuable opens it, dearest objekt first. Cards have no colored border:
-  the bars already say how sure the price is.
-- **Lists go by single objekt**: most valuable, top 10 and biggest moves use one
-  copy's price, never × copies owned. Totals still count every copy.
-- **Embed = Share card (concept C)** at `og/route.tsx`: nickname, counted
-  value, the 30d price sparkline and change, the member split, and the
-  **priciest** counted objekts (by price per copy; ranking by total value just
-  showed bulk duplicates on big wallets). It always returns an image, a plain
-  name card on errors, because Discord caches a failed fetch. If history takes
-  over 6s, it goes out without the sparkline. The concepts page sets it as
-  `og:image`.
-- Colors: dark steps of the dataviz reference palette; up/down in the status
-  green and red with ▲/▼, never color alone. Follows objekt.my's own style;
-  don't copy objekt.top's look (features only).
+| Path | What |
+|---|---|
+| `src/lib/inventory-pricing.ts` | **How prices work.** No network, tests beside it |
+| `src/lib/inventory-value.ts` | Values a wallet, builds the chart |
+| `src/lib/market-sellers.ts`, `.server.ts` | Counting sellers |
+| `src/lib/market-asks.ts`, `.server.ts` | Likely sales |
+| `src/lib/inventory-market-api.ts` | Requests to objekt.top |
+| `src/lib/inventory-value-rate-limit.ts` | Request limits |
+| `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates` |
+| `src/components/inventory-value/` | The page. `value-tab.tsx` → `portfolio.tsx` → `binder.tsx`, `collection-dialog.tsx` |
+| `src/app/dev/inventory-value/` | Dev-only: debug table, designs, link preview |
+| `scripts/inventory-prices.ts` | `npm run inventory:check` |
 
-## Known issues / open questions
+---
 
-- **The chart only covers the top 300 collections by value** (one history
-  request each), so on big wallets the line ends well below the headline. A
-  line under it says so ("Top 300 collections only, 64% of the total"); a bulk
-  history endpoint from objekt.top would fix it.
-- Production: a real route (probably a third tab next to Objekts and
-  Grids & Progress on the collection page), production caching, and a polite
-  request budget toward objekt.top.
-- Apollo and buy-order prices: skipped (see "What doesn't exist").
+## 10. Decisions
 
-## Running it locally
+As of 2026-12-11. Add a dated row when one changes.
 
-Needs the indexer (`INDEXER_DATABASE_URL`) for the wallet's objekts and a
-working Cosmo token for nickname lookups. After an indexer failure the app
-skips the indexer for 60 seconds, so wait that out after fixing a
-connection. Then open
-`/dev/inventory-value/concepts?nick=<cosmo nickname>`.
+| Decision | Why |
+|---|---|
+| Price by sellers, not listings | One person made most of JooBin 317Z's 28 listings |
+| One undercutter can set the floor | Of 130 sudden drops, 76% were still there two weeks later |
+| Every copy counts at full price | Sellers with many copies don't ask less, so a discount would be a guess |
+| Lists show one copy's price | "−$384" for 384 copies read as one objekt losing $384 |
+| Count objekts with no floor | The community agrees on most of their prices. They used to be shown apart |
+| Count rare ones too | They were left out as unguessable, but estimates turned out fairly close. $31k of the sample wallet's $130k |
+| Premiers apart | Their value doesn't follow how many are minted |
+| Common ones at the flat | Nobody pays extra for serial #100 of 12,340 |
+| Label the chart's 300 limit | Rather than scale the line up to the total |
+| "Activity", not "volume" | Volume suggests sales, and we only see sellers |
+| No "not checked" label | It covered most of the value. Reading sale lists fixed it |
+
+---
+
+## 11. Tried and rejected
+
+Don't redo these without a new reason.
+
+| Idea | Result |
+|---|---|
+| Floor × copies, nothing else | One $3,000 listing made a wallet worth thousands more |
+| 3+ listings, capped at 20× similar (first version) | Listings with no price counted, so one seller passed as 28 |
+| Copying a member's price straight across | Off by 9× for Doubles |
+| Following the member at any rarity | No better from 250 minted up |
+| More groups in the formula (member × class, member × rarity, finer rarity) | No better |
+| Adjusting for sellers who always ask high | Barely helped |
+| A premium for low serials | Only #1 asks more, and 8 sellers is too few to say how much |
+| Leaving out copies that can't be sent | Changed 60 floors, by pennies |
+| Scaling the trust table to 8 or 12 sellers | Moved totals 1–3%, for a price people can't check |
+
+---
+
+## 12. Known issues
+
+- **The chart stops at 300 collections**, so on big wallets it ends well below
+  the total. A bulk history endpoint from objekt.top would fix it.
+- **The chart leaves out objekts with no floor**, as they have no history.
+- **Ask objekt.top's owner** about the endpoints in section 6, and for the daily
+  count of priced listings.
+- Likely sales need a few weeks of data before they can check prices.
