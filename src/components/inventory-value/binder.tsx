@@ -8,7 +8,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
 import { useMoney } from "./currency";
-import { type Derived, FEW, groupBy, OTHER, SOLID, THIN } from "./derive";
+import { type Derived, FEW, groupBy, SOLID, THIN } from "./derive";
 import { ConfidenceBars, shortName } from "./shared";
 import { SpinningNumber } from "./spinning-number";
 
@@ -42,14 +42,11 @@ export function Binder({
     if (hideUnpriced) rows = rows.filter((c) => c.valueUsd !== null);
     const sorted = [...rows].sort((a, b) =>
       sort === "floor"
-        ? (b.priceUsd ?? -1) - (a.priceUsd ?? -1) ||
-          (b.estimateUsd === null ? -1 : (b.expectedUsd ?? -1)) -
-            (a.estimateUsd === null ? -1 : (a.expectedUsd ?? -1))
+        ? (b.priceUsd ?? -1) - (a.priceUsd ?? -1)
         : sort === "serial"
           ? Math.min(...a.serials.map((s) => s.serial)) -
             Math.min(...b.serials.map((s) => s.serial))
-          : (b.valueUsd ?? -1) - (a.valueUsd ?? -1) ||
-            (b.estimateUsd ?? -1) - (a.estimateUsd ?? -1),
+          : (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
     );
     return by === "none"
       ? [
@@ -174,7 +171,6 @@ export function Binder({
 function PriceCard({ c }: { c: ValuedCollection }) {
   const { short: usd } = useMoney();
   const counted = c.valueUsd !== null;
-  const estimate = !counted && c.estimateUsd !== null;
   const asking = !counted && c.floorUsd !== null;
   const lowest = c.serials[0];
   const openCollection = useOpenCollection();
@@ -204,14 +200,12 @@ function PriceCard({ c }: { c: ValuedCollection }) {
         <span className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] bg-black/80 px-2 py-1 backdrop-blur-sm">
           <span className="text-sm font-bold tabular-nums text-white">
             {counted
-              ? usd(c.priceUsd)
-              : estimate
-                ? `~${usd(c.expectedUsd)}`
-                : asking
-                  ? `asks ${usd(c.floorUsd)}`
-                  : c.tooRare
-                    ? "Too rare"
-                    : "No price"}
+              ? `${c.estimated ? "~" : ""}${usd(c.priceUsd)}`
+              : asking
+                ? `asks ${usd(c.floorUsd)}`
+                : c.tooRare
+                  ? "Too rare"
+                  : "No price"}
           </span>
           <ConfidenceBars tier={c.tier} className="text-white" />
         </span>
@@ -219,13 +213,13 @@ function PriceCard({ c }: { c: ValuedCollection }) {
       <figcaption className="text-center text-xs leading-tight">
         <span className="block truncate">{shortName(c)}</span>
         <span className="block text-muted-foreground tabular-nums">
-          {estimate
-            ? "estimate, not counted"
-            : asking || c.tooRare
-              ? "not counted"
+          {!counted
+            ? "not counted"
+            : c.estimated
+              ? "estimate"
               : c.adjusted
                 ? `asks ${usd(c.floorUsd)}`
-                : c.owned > 1 && counted
+                : c.owned > 1
                   ? `${usd(c.valueUsd)} for ${c.owned}`
                   : lowest
                     ? `${lowest.estimated ? "~" : ""}#${lowest.serial}`
@@ -239,10 +233,9 @@ function PriceCard({ c }: { c: ValuedCollection }) {
 /** Key for the bars on each card. */
 function TierLegend() {
   const items: [string, string][] = [
-    ["Solid", SOLID],
-    ["Thin", THIN],
-    ["Unsure", FEW],
-    ["Not counted", OTHER],
+    ["High activity", SOLID],
+    ["Medium", THIN],
+    ["Low", FEW],
   ];
   return (
     <span className="mr-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

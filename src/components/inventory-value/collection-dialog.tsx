@@ -195,26 +195,20 @@ function CollectionDetail({
                   k={c.counted ? "Your value" : "Not counted"}
                   v={
                     c.counted
-                      ? usd(c.valueUsd)
-                      : c.estimateUsd !== null
-                        ? `~${usd(c.estimateUsd)}`
-                        : c.naiveValueUsd !== null
-                          ? `asks ${usd(c.naiveValueUsd)}`
-                          : "—"
+                      ? `${c.estimated ? "~" : ""}${usd(c.valueUsd)}`
+                      : c.naiveValueUsd !== null
+                        ? `asks ${usd(c.naiveValueUsd)}`
+                        : "—"
                   }
                   strong
                 />
                 <Fact
                   k="Price each"
-                  v={
-                    c.estimateUsd !== null
-                      ? `~${usd(c.expectedUsd)}`
-                      : usd(c.priceUsd)
-                  }
+                  v={`${c.estimated ? "~" : ""}${usd(c.priceUsd)}`}
                   sub={
                     c.adjusted
                       ? `lowest ask ${usd(c.floorUsd)}`
-                      : c.estimateUsd !== null
+                      : c.estimated
                         ? "estimate"
                         : c.tooRare
                           ? "too rare to estimate"

@@ -276,13 +276,15 @@ export function historyNote(
   totalUsd: number,
 ): string {
   const priced = collections.filter(hasAsk).length;
-  if (priced <= HISTORY_LIMIT) return "";
   const covered = historyCollections(collections).reduce(
     (sum, c) => sum + (c.valueUsd ?? 0),
     0,
   );
   const share = totalUsd > 0 ? Math.round((covered / totalUsd) * 100) : 0;
-  return `Top ${HISTORY_LIMIT} collections only, ${share}% of the total`;
+  if (share >= 100) return "";
+  return priced > HISTORY_LIMIT
+    ? `Top ${HISTORY_LIMIT} collections only, ${share}% of the total`
+    : `Objekts on sale only, ${share}% of the total`;
 }
 
 /** The wallet's price history for its 300 most valuable priced collections. */

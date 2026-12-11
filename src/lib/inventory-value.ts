@@ -134,7 +134,7 @@ async function getSnapshot(): Promise<Snapshot> {
 
 /**
  * How many sellers name a price, so how sure the price is. The last two have
- * no ask, so at most an estimate.
+ * no ask, so their price is what similar objekts ask.
  */
 export type ValueTier =
   | "liquid" // 5+ sellers: the lowest ask as it is
@@ -161,21 +161,18 @@ export type ValuedCollection = OwnedCollectionInfo & {
   expectedUsd: number | null;
   /** 0-1: how much of the price is its own lowest ask, the rest expected. */
   trust: number;
-  /** What a copy is counted at. Null when nobody asks a price. */
+  /** What a copy is counted at. Null when there's nothing to go by. */
   priceUsd: number | null;
+  /** Nobody asks a price, so it's all what similar objekts ask. */
+  estimated: boolean;
   /** True when the price is well under the lowest ask. */
   adjusted: boolean;
-  /** Counted in the total: somebody asks a price. */
+  /** Counted in the total: it has a price. */
   counted: boolean;
   /** price × owned copies when counted, otherwise null. */
   valueUsd: number | null;
   /** Raw floor × owned copies; null when there is no floor. */
   naiveValueUsd: number | null;
-  /**
-   * With no price asked: the expected price × owned copies, shown apart
-   * from the total. Null when counted, too rare, or with nothing to go by.
-   */
-  estimateUsd: number | null;
   /** No price asked, and too few copies exist to estimate one. */
   tooRare: boolean;
 };
@@ -192,9 +189,9 @@ export type InventoryValueResponse = {
     /** Non-transferable objekts left out entirely. */
     excludedUntransferable: number;
     collections: number;
-    /** The headline: every objekt somebody asks a price for. */
+    /** The headline: every objekt with a price. */
     valueUsd: number;
-    /** The ones nobody does, at what similar objekts ask. Not in valueUsd. */
+    /** The part of it nobody asks a price for; see `estimated`. */
     estimatedUsd: number;
     /** Every floor × copies, as asked (for comparison). */
     naiveValueUsd: number;
@@ -341,14 +338,21 @@ async function countSellers(
   return result;
 }
 
-/** A collection's price per copy today; null when nobody asks one. */
+/**
+ * A collection's price per copy today. With no ask, it's what similar ones
+ * do, unless it's too rare to go by those. Null when there's no telling.
+ */
 function priceNow(
   snap: Snapshot,
   slug: string,
   sellers: number,
 ): number | null {
   const floor = snap.market.get(slug)?.minPrice ?? null;
-  if (floor === null) return null;
+  if (floor === null) {
+    return (snap.copiesBySlug.get(slug) ?? 0) < RARE_COPIES
+      ? null
+      : (snap.expectedBySlug.get(slug) ?? null);
+  }
   return fairPrice({
     floor,
     sellers,
@@ -359,8 +363,7 @@ function priceNow(
 
 /**
  * The price (USD) of each collection, by collectionId ("Divine02 HaYeon
- * 306Z"), worked out as for a wallet. One nobody asks a price for is left
- * out.
+ * 306Z"), worked out as for a wallet. One without a price is left out.
  */
 export async function priceCollections(
   collectionIds: readonly string[],
@@ -479,10 +482,10 @@ async function computeWallet(
           trust: 0,
           priceUsd: null,
           adjusted: false,
+          estimated: false,
           counted: false,
           valueUsd: null,
           naiveValueUsd: null,
-          estimateUsd: null,
           tooRare: false,
         };
         byCollection.set(info.collectionId, row);
@@ -539,6 +542,7 @@ async function computeWallet(
       : null;
     row.priceUsd = row.slug ? priceNow(snap, row.slug, row.sellers) : null;
     row.counted = row.priceUsd !== null;
+    row.estimated = row.counted && row.floorUsd === null;
     row.adjusted =
       row.priceUsd !== null &&
       row.floorUsd !== null &&
@@ -546,15 +550,11 @@ async function computeWallet(
     row.valueUsd = row.priceUsd !== null ? row.priceUsd * row.owned : null;
     row.naiveValueUsd = row.floorUsd !== null ? row.floorUsd * row.owned : null;
     row.tooRare = !row.counted && (row.copiesInExistence ?? 0) < RARE_COPIES;
-    row.estimateUsd =
-      !row.counted && !row.tooRare && row.expectedUsd !== null
-        ? row.expectedUsd * row.owned
-        : null;
     byTier[row.tier].collections += 1;
     byTier[row.tier].valueUsd += row.valueUsd ?? 0;
     naiveValueUsd += row.naiveValueUsd ?? 0;
     valueUsd += row.valueUsd ?? 0;
-    estimatedUsd += row.estimateUsd ?? 0;
+    if (row.estimated) estimatedUsd += row.valueUsd ?? 0;
   }
 
   return {
@@ -571,11 +571,8 @@ async function computeWallet(
       naiveValueUsd,
       byTier,
     },
-    // Counted first by value, then the rest by their estimate.
     collections: [...byCollection.values()].sort(
-      (a, b) =>
-        (b.valueUsd ?? -1) - (a.valueUsd ?? -1) ||
-        (b.estimateUsd ?? -1) - (a.estimateUsd ?? -1),
+      (a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
     ),
   };
 }

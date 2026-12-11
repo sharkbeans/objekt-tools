@@ -224,7 +224,7 @@ export function Portfolio({
               <Highlight
                 label="Most expensive"
                 c={d.priciest[0]}
-                value={usd(d.priciest[0].priceUsd ?? 0)}
+                value={`${d.priciest[0].estimated ? "~" : ""}${usd(d.priciest[0].priceUsd)}`}
               />
             ) : (
               <HighlightEmpty
@@ -296,21 +296,21 @@ export function Portfolio({
         <Tile
           label="Not counted"
           value={d.unvaluedObjekts.toLocaleString()}
-          note={
-            d.estimatedUsd > 0
-              ? `objekts, worth about ${usd(d.estimatedUsd)} more`
-              : "objekts left out"
-          }
+          note="transferable objekts"
           info={
             <TipRows>
-              <TipRow mark={<BanIcon className="size-3.5" />}>
-                <strong>{d.unvaluedObjekts.toLocaleString()}</strong> nobody
-                asks a price for, estimated from similar objekts
-              </TipRow>
+              {d.unvaluedObjekts > d.tooRareObjekts && (
+                <TipRow mark={<BanIcon className="size-3.5" />}>
+                  <strong>
+                    {(d.unvaluedObjekts - d.tooRareObjekts).toLocaleString()}
+                  </strong>{" "}
+                  with nothing to compare to
+                </TipRow>
+              )}
               {d.tooRareObjekts > 0 && (
                 <TipRow mark={<GemIcon className="size-3.5" />}>
-                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> of them
-                  too rare to estimate: under 100 copies exist
+                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> too rare:
+                  under 100 copies exist
                 </TipRow>
               )}
               <TipRow mark={<LockIcon className="size-3.5" />}>
@@ -350,6 +350,7 @@ export function Portfolio({
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold tabular-nums">
+                      {c.estimated && "~"}
                       {usd(c.priceUsd)}
                     </p>
                     {c.adjusted && (
@@ -450,18 +451,16 @@ export function Portfolio({
       </section>
 
       {!showAll && d.unvalued.length > 0 && (
-        <Panel title="Not counted" info="No asking price, so not in the total">
+        <Panel title="Not counted" info="Too rare to price">
           <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
             {d.unvalued.slice(0, 32).map((c) => (
               <button
                 type="button"
                 key={c.collectionId}
                 title={
-                  c.estimateUsd !== null
-                    ? `${shortName(c)}, about ${usd(c.expectedUsd)}`
-                    : c.tooRare
-                      ? `${shortName(c)}, too rare to estimate`
-                      : shortName(c)
+                  c.tooRare
+                    ? `${shortName(c)}, too rare to estimate`
+                    : shortName(c)
                 }
                 onClick={() => openCollection(c)}
                 className="rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -641,16 +640,17 @@ function SureBar({ d }: { d: Derived }) {
           <div style={{ width: share(d.fewUsd), backgroundColor: FEW }} />
           <div className="flex-1" style={{ backgroundColor: OTHER }} />
         </div>
-        <InfoTip label="About solid, thin and unsure">
+        <InfoTip label="About high, medium and low activity">
           <TipRows>
             <TipRow mark={<ConfidenceBars tier="liquid" />}>
-              <strong style={{ color: SOLID }}>Solid</strong>: 5+ sellers
+              <strong style={{ color: SOLID }}>High activity</strong>: 5+
+              sellers
             </TipRow>
             <TipRow mark={<ConfidenceBars tier="thin" />}>
-              <strong style={{ color: THIN }}>Thin</strong>: 3–4 sellers
+              <strong style={{ color: THIN }}>Medium</strong>: 3–4 sellers
             </TipRow>
             <TipRow mark={<ConfidenceBars tier="few" />}>
-              <strong style={{ color: FEW }}>Unsure</strong>: 1–2 sellers
+              <strong style={{ color: FEW }}>Low</strong>: 0–2 sellers
             </TipRow>
             {d.uncheckedUsd > 0 && (
               <TipRow mark={<CircleDashedIcon className="size-3.5" />}>
@@ -663,13 +663,13 @@ function SureBar({ d }: { d: Derived }) {
       </div>
       <p className="flex flex-wrap items-center gap-x-3 whitespace-nowrap text-xs text-muted-foreground">
         <span className="font-medium" style={{ color: SOLID }}>
-          {usd(d.solidUsd)} solid
+          {usd(d.solidUsd)} high
         </span>
         <span className="font-medium" style={{ color: THIN }}>
-          {usd(d.thinUsd)} thin
+          {usd(d.thinUsd)} medium
         </span>
         <span className="font-medium" style={{ color: FEW }}>
-          {usd(d.fewUsd)} unsure
+          {usd(d.fewUsd)} low
         </span>
       </p>
     </div>

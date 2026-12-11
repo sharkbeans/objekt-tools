@@ -113,9 +113,8 @@ Tested on 42 copies sellers really sent: all found, with the right wallet.
 
 ## How a price is worked out
 
-The big number is every transferable objekt that **somebody asks a price
-for**. Non-transferable copies can't be sold, so they're left out; the page
-says how many.
+The big number is every transferable objekt with a price. Non-transferable
+copies can't be sold, so they're left out; the page says how many.
 
 A copy's price blends two things (`fairPrice`):
 
@@ -144,8 +143,9 @@ Every copy counts on its own, at that full price: there's no discount for
 owning many (decided 2026-12-11). Sellers with many copies of something don't
 ask less for them, so any discount would be a guess.
 
-Objekts nobody asks a price for aren't in the total. They're shown apart,
-estimated at their expected price, except those with under 100 copies minted
+Objekts nobody asks a price for count at their expected price, as low activity
+and marked "~" (decided 2026-12-11; before, they were shown apart from the
+total). Not counted: those with under 100 copies minted
 (`RARE_COPIES`), which are "too rare to estimate". Of ~2,100 such collections
 only ~310 have a price at all, and those few run from $20 to $600; they made
 up 83% of one wallet's $38.8k estimate, which is $6.8k without them.
@@ -203,12 +203,12 @@ value of all 8 wallets tried.
 
 | Tier | Sellers naming a price | Counted |
 |---|---|---|
-| Solid (`liquid`) | 5+ | yes |
-| Thin (`thin`) | 3–4 | yes |
-| Unsure (`few`) | 1–2 | yes, mostly at the expected price |
+| High activity (`liquid`) | 5+ | yes |
+| Medium (`thin`) | 3–4 | yes |
+| Low (`few`) | 1–2 | yes, mostly at the expected price |
 | No rating (`unchecked`) | not looked up yet | yes |
-| No price (`unpriced`) | listed, but no price set (QYOP, set-only) | no, estimated unless too rare |
-| Not listed (`unlisted`) | 0 | no, estimated unless too rare |
+| Low (`unpriced`) | listed, but no price set (QYOP, set-only) | at the expected price, unless too rare |
+| Low (`unlisted`) | 0 | at the expected price, unless too rare |
 
 ### How well it does
 
@@ -307,7 +307,7 @@ stays in USD.
 ## UI decisions
 
 - **Page = Portfolio (concept A).** Headline value with a bar showing how much
-  comes from 5+, 3–4 and 1–2 sellers; what's not counted and why; the value chart
+  comes from 5+, 3–4 and 0–2 sellers; what's not counted and why; the value chart
   ("Your wallet" vs "Today's transferable objekts", 7D/30D/90D/All); info cards (objekts counted,
   duplicates' value, top-10 share, not counted); most valuable; biggest moves;
   value by member and season; a "Not counted" panel.

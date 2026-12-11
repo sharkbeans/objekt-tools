@@ -41,19 +41,29 @@ export const hasAsk = (
 ): c is ValuedCollection & { slug: string; tier: PricedTier } =>
   c.slug !== null && (PRICED_TIERS as readonly ValueTier[]).includes(c.tier);
 
-/** User-facing names for the tiers: how sure the price is, not jargon. */
+/** User-facing names for the tiers: how many sellers there are. */
 export const CONFIDENCE: Record<
   ValueTier,
   { label: string; bars: 0 | 1 | 2 | 3; hint: string; color: string }
 > = {
   liquid: {
-    label: "Solid",
+    label: "High activity",
     bars: 3,
     hint: "5 or more sellers",
     color: SOLID,
   },
-  thin: { label: "Thin", bars: 2, hint: "3 or 4 sellers", color: THIN },
-  few: { label: "Unsure", bars: 1, hint: "1 or 2 sellers", color: FEW },
+  thin: {
+    label: "Medium activity",
+    bars: 2,
+    hint: "3 or 4 sellers",
+    color: THIN,
+  },
+  few: {
+    label: "Low activity",
+    bars: 1,
+    hint: "1 or 2 sellers",
+    color: FEW,
+  },
   unchecked: {
     label: "Not checked",
     bars: 0,
@@ -61,16 +71,16 @@ export const CONFIDENCE: Record<
     color: OTHER,
   },
   unpriced: {
-    label: "No price",
-    bars: 0,
-    hint: "listed, but no price set",
-    color: OTHER,
+    label: "Low activity",
+    bars: 1,
+    hint: "no price set",
+    color: FEW,
   },
   unlisted: {
-    label: "Not listed",
-    bars: 0,
+    label: "Low activity",
+    bars: 1,
     hint: "nobody is selling it",
-    color: OTHER,
+    color: FEW,
   },
 };
 
@@ -128,21 +138,19 @@ export type Mover = {
 };
 
 export type Derived = {
-  /** The headline: every objekt somebody asks a price for. */
+  /** The headline: every objekt with a price. */
   totalUsd: number;
   /** Part of the total priced by 5+ sellers. */
   solidUsd: number;
   /** Part of the total priced by 3-4 sellers. */
   thinUsd: number;
-  /** Part of the total priced by 1-2 sellers. */
+  /** Part of the total priced by 1-2 sellers, or estimated without any. */
   fewUsd: number;
   /** Part of the total whose sellers weren't looked up. */
   uncheckedUsd: number;
   /** Objekts in the total. */
   valuedObjekts: number;
-  /** What those nobody asks a price for would add, by similar objekts. */
-  estimatedUsd: number;
-  /** Nobody is selling, or only without a price: left out of the total. */
+  /** No price, and nothing to estimate one by: left out of the total. */
   unvalued: ValuedCollection[];
   unvaluedObjekts: number;
   /** Of those, the ones with too few copies minted to estimate. */
@@ -192,10 +200,9 @@ export function derive(data: InventoryValueResponse): Derived {
     totalUsd,
     solidUsd: t.liquid.valueUsd,
     thinUsd: t.thin.valueUsd,
-    fewUsd: t.few.valueUsd,
+    fewUsd: t.few.valueUsd + t.unpriced.valueUsd + t.unlisted.valueUsd,
     uncheckedUsd: t.unchecked.valueUsd,
     valuedObjekts: objekts(counted),
-    estimatedUsd: data.totals.estimatedUsd,
     unvalued,
     unvaluedObjekts: objekts(unvalued),
     tooRareObjekts: objekts(unvalued.filter((c) => c.tooRare)),
