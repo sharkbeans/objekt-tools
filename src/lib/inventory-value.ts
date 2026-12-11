@@ -14,6 +14,8 @@ import {
 import {
   fairPrice,
   fitExpectedPrices,
+  flatPrices,
+  followMembers,
   guessPastSellers,
   guessSellers,
   marketMove,
@@ -63,6 +65,8 @@ type Snapshot = {
   sellersAt: number;
   /** What each collection should ask, judging by the others. */
   expectedBySlug: Map<string, number>;
+  /** What common ones sell for at the least; see flatPrices. */
+  flatBySlug: Map<string, number>;
 };
 
 type CollectionMeta = PricingCollection & { collectionId: string };
@@ -99,6 +103,11 @@ async function getSnapshot(): Promise<Snapshot> {
           soleSellers.set(slug, sole);
         }
       }
+      const floors = new Map(
+        market.flatMap((entry) =>
+          entry.minPrice === null ? [] : [[entry.slug, entry.minPrice]],
+        ),
+      );
       snapshot = {
         fetchedAt: Date.now(),
         market: new Map(market.map((entry) => [entry.slug, entry])),
@@ -108,21 +117,18 @@ async function getSnapshot(): Promise<Snapshot> {
         copiesBySlug,
         sellersBySlug,
         sellersAt,
-        expectedBySlug: fitExpectedPrices(
+        expectedBySlug: followMembers(
           collections.collections,
-          new Map(
-            market.flatMap((entry) =>
-              entry.minPrice === null ? [] : [[entry.slug, entry.minPrice]],
-            ),
-          ),
+          floors,
           copiesBySlug,
-          {
+          fitExpectedPrices(collections.collections, floors, copiesBySlug, {
             sellers: new Map(
               [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
             ),
             soleSellers,
-          },
+          }),
         ),
+        flatBySlug: flatPrices(collections.collections, floors, copiesBySlug),
       };
       return snapshot;
     } finally {
@@ -173,8 +179,6 @@ export type ValuedCollection = OwnedCollectionInfo & {
   valueUsd: number | null;
   /** Raw floor × owned copies; null when there is no floor. */
   naiveValueUsd: number | null;
-  /** No price asked, and too few copies exist to estimate one. */
-  tooRare: boolean;
 };
 
 export type InventoryValueResponse = {
@@ -339,8 +343,8 @@ async function countSellers(
 }
 
 /**
- * A collection's price per copy today. With no ask, it's what similar ones
- * do, unless it's too rare to go by those. Null when there's no telling.
+ * A collection's price per copy today. With no ask, it's the flat price if
+ * it's common, else what similar ones ask. Null when there's no telling.
  */
 function priceNow(
   snap: Snapshot,
@@ -349,9 +353,7 @@ function priceNow(
 ): number | null {
   const floor = snap.market.get(slug)?.minPrice ?? null;
   if (floor === null) {
-    return (snap.copiesBySlug.get(slug) ?? 0) < RARE_COPIES
-      ? null
-      : (snap.expectedBySlug.get(slug) ?? null);
+    return snap.flatBySlug.get(slug) ?? snap.expectedBySlug.get(slug) ?? null;
   }
   return fairPrice({
     floor,
@@ -486,7 +488,6 @@ async function computeWallet(
           counted: false,
           valueUsd: null,
           naiveValueUsd: null,
-          tooRare: false,
         };
         byCollection.set(info.collectionId, row);
       }
@@ -549,7 +550,6 @@ async function computeWallet(
       row.priceUsd < row.floorUsd * 0.95;
     row.valueUsd = row.priceUsd !== null ? row.priceUsd * row.owned : null;
     row.naiveValueUsd = row.floorUsd !== null ? row.floorUsd * row.owned : null;
-    row.tooRare = !row.counted && (row.copiesInExistence ?? 0) < RARE_COPIES;
     byTier[row.tier].collections += 1;
     byTier[row.tier].valueUsd += row.valueUsd ?? 0;
     naiveValueUsd += row.naiveValueUsd ?? 0;

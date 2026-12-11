@@ -203,9 +203,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
               ? `${c.estimated ? "~" : ""}${usd(c.priceUsd)}`
               : asking
                 ? `floor ${usd(c.floorUsd)}`
-                : c.tooRare
-                  ? "Too rare"
-                  : "No price"}
+                : "No price"}
           </span>
           <ConfidenceBars tier={c.tier} className="text-white" />
         </span>

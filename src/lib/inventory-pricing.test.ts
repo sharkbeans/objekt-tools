@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import {
   fairPrice,
   fitExpectedPrices,
+  flatPrices,
+  followMembers,
   guessPastSellers,
   guessSellers,
   marketMove,
@@ -176,6 +178,36 @@ describe("expected prices", () => {
     assert.ok(expectedAt(150) < 2.5);
   });
 
+  it("doesn't take a Premier with many copies for an ordinary objekt", () => {
+    const premiers = MEMBERS.map((m) =>
+      collection(m, "402Z", { class: "Premier", slug: `premier-${m}` }),
+    );
+    const many = collection("SeoYeon", "401A", {
+      class: "Premier",
+      onOffline: "offline",
+      slug: "many",
+    });
+    const ordinary = ["316Z", "317Z", "318Z"].flatMap((no) =>
+      MEMBERS.map((m) => collection(m, no)),
+    );
+    const all = [...premiers, many, ...ordinary];
+    const expected = fitExpectedPrices(
+      all,
+      new Map([
+        ...premiers.map((c) => [c.slug, 80] as const),
+        ...ordinary.map((c) => [c.slug, 2] as const),
+      ]),
+      new Map(
+        all.map((c) => [
+          c.slug,
+          c.class === "Premier" && c !== many ? 60 : 600,
+        ]),
+      ),
+    );
+    assert.ok((expected.get("many") ?? 0) > 50);
+    assert.ok((expected.get("binary02-joobin-317z") ?? 99) < 5);
+  });
+
   it("has nothing to say without priced peers", () => {
     const lonely = collection("JooBin", "000Z", {
       slug: "lonely",
@@ -189,6 +221,129 @@ describe("expected prices", () => {
     );
     assert.equal(expected.has("lonely"), false);
     assert.equal(fitExpectedPrices([lonely], new Map(), new Map()).size, 0);
+  });
+});
+
+describe("rare objekts", () => {
+  // SeoYeon's Premiers are dearer than other members'; hers in one season
+  // isn't on sale.
+  const SEASONS = ["Atom02", "Binary02", "Cream02", "Divine02"];
+  const premier = (member: string, season: string, no = "402Z") =>
+    collection(member, no, {
+      season,
+      class: "Premier",
+      slug: `${season}-${member}-${no}`.toLowerCase(),
+      createdAt: `202${SEASONS.indexOf(season)}-01-01T00:00:00Z`,
+    });
+  const collections = SEASONS.flatMap((season) =>
+    ["SeoYeon", "JooBin", "Nien"].flatMap((m) => [
+      premier(m, season, "401A"),
+      premier(m, season),
+    ]),
+  );
+  const expected = new Map(collections.map((c) => [c.slug, 100]));
+  const priced = (
+    floors: Record<string, number>,
+    minted: Record<string, number> = {},
+  ) =>
+    followMembers(
+      collections,
+      new Map(Object.entries(floors)),
+      new Map(collections.map((c) => [c.slug, minted[c.slug] ?? 60])),
+      expected,
+    );
+  const wanted = premier("SeoYeon", "Binary02").slug;
+  const at = (...args: Parameters<typeof priced>) =>
+    priced(...args).get(wanted);
+
+  it("go for what the member's others in that season do", () => {
+    near(at({ "binary02-seoyeon-401a": 150 }), 150);
+    // Other members' don't come into it.
+    near(at({ "binary02-joobin-401a": 150 }), 100);
+  });
+
+  it("look to the seasons either side when there are none", () => {
+    const both = at({
+      "atom02-seoyeon-402z": 200,
+      "cream02-seoyeon-402z": 200,
+    });
+    assert.ok(both != null && both > 150 && both < 200);
+    // Nearer ones first, and two seasons off is too far.
+    near(
+      at({ "binary02-seoyeon-401a": 150, "cream02-seoyeon-402z": 300 }),
+      150,
+    );
+    near(at({ "divine02-seoyeon-402z": 200 }), 100);
+  });
+
+  it("aren't compared with ones far more common", () => {
+    near(
+      at({ "binary02-seoyeon-401a": 35 }, { "binary02-seoyeon-401a": 600 }),
+      100,
+    );
+  });
+
+  it("follow Premiers however many there are, if as many", () => {
+    const minted = { "binary02-seoyeon-401a": 600, [wanted]: 500 };
+    near(at({ "binary02-seoyeon-401a": 150 }, minted), 150);
+  });
+
+  it("aren't moved more than 3x by one wild ask", () => {
+    near(at({ "binary02-seoyeon-401a": 9000 }), 300);
+  });
+
+  describe("of other classes", () => {
+    const double = (no: string) =>
+      collection("SeoYeon", no, {
+        slug: `double-${no}`,
+        createdAt: "2026-01-01T00:00:00Z",
+      });
+    const doubles = [double("316Z"), double("317Z")];
+    const priceOf = (minted: number, others: number) =>
+      followMembers(
+        doubles,
+        new Map([["double-317Z", 60]]),
+        new Map([
+          ["double-316Z", minted],
+          ["double-317Z", others],
+        ]),
+        new Map(doubles.map((c) => [c.slug, 30])),
+      ).get("double-316Z");
+
+    it("follow ones about as rare", () => {
+      near(priceOf(60, 100), 60);
+      near(priceOf(60, 600), 30);
+    });
+
+    it("stay as they were when they aren't rare", () => {
+      near(priceOf(800, 800), 30);
+    });
+  });
+});
+
+describe("flat prices", () => {
+  const nos = ["101Z", "102Z", "103Z", "104Z"];
+  const collections = nos.flatMap((no) =>
+    MEMBERS.map((m) => collection(m, no)),
+  );
+  const flat = (minted: number, count = collections.length) =>
+    flatPrices(
+      collections,
+      new Map(
+        collections
+          .slice(0, count)
+          .map((c, i) => [c.slug, i === 0 ? 0.01 : i < 6 ? 1 : 3]),
+      ),
+      new Map(collections.map((c) => [c.slug, minted])),
+    );
+
+  it("are the cheapest going, whatever one stray ask says", () => {
+    near(flat(5000).get(collection("JooBin", "104Z").slug), 1);
+  });
+
+  it("are only for common objekts, and need a few asks", () => {
+    assert.equal(flat(500).size, 0);
+    assert.equal(flat(5000, 2).size, 0);
   });
 });
 

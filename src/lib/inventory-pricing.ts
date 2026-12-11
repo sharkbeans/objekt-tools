@@ -14,11 +14,12 @@ export const FULL_TRUST_SELLERS = 5;
 /** Below this many sellers, an ask is clipped to CLIP × the expected price. */
 const CLIP_BELOW_SELLERS = 3;
 export const CLIP = 5;
-/**
- * Under this many copies minted, an objekt's price is its own: asks on
- * similar ones run from $20 to $600, so there's no estimating it.
- */
+/** Under this many copies minted, prices are another world; see scarcity. */
 export const RARE_COPIES = 100;
+/** Under this many, the member's other rare objekts say what it goes for. */
+export const MEMBER_PRICED_COPIES = 250;
+/** From this many, one nobody sells is worth its season and class's flat. */
+export const COMMON_COPIES = 1000;
 
 export type PricingCollection = {
   slug: string;
@@ -28,6 +29,8 @@ export type PricingCollection = {
   onOffline: string;
   member: string;
   collectionNo: string;
+  /** When it came out, to tell which seasons are neighbours. */
+  createdAt?: string;
 };
 
 const median = (values: number[]) => {
@@ -65,6 +68,15 @@ function scarcity(copies: number | undefined): string {
   if (copies < 1000) return "3";
   return "4";
 }
+
+/**
+ * Classes everyone agrees are worth a lot, however many copies there are: a
+ * Premier with 549 asks $80, like one with 110. They're only compared with
+ * each other, and their numbers (401A, 402Z) count as one.
+ */
+const PRIZED_CLASSES = new Set(["Premier"]);
+const isPrized = (c: PricingCollection) => PRIZED_CLASSES.has(c.class);
+const PRIZED_BAND = "prized";
 
 type Effect = {
   key: (c: PricingCollection, band: string) => string;
@@ -166,11 +178,13 @@ export function fitExpectedPrices(
   } = {},
 ): Map<string, number> {
   const rows = collections.map((c) => {
-    const band = scarcity(copies.get(c.slug));
+    const prized = isPrized(c);
+    const band = prized ? PRIZED_BAND : scarcity(copies.get(c.slug));
+    const as = prized ? { ...c, collectionNo: "any", onOffline: "any" } : c;
     const floor = floors.get(c.slug);
     return {
       slug: c.slug,
-      keys: EFFECTS.map((e) => e.key(c, band)),
+      keys: EFFECTS.map((e) => e.key(as, band)),
       weight: Math.min(
         FULL_TRUST_SELLERS,
         Math.max(1, sellers?.get(c.slug) ?? 1),
@@ -220,6 +234,135 @@ export function fitExpectedPrices(
     expected.set(row.slug, Math.exp(log));
   }
   return expected;
+}
+
+/** How alike two objekts' copies minted must be to compare their prices. */
+const SIMILAR_COPIES = 2.5;
+/** Most that a member's other objekts can move an expected price. */
+const MEMBER_CAP = 3;
+
+/** Each artist's seasons, oldest first, by when their objekts came out. */
+function seasonOrder(
+  collections: readonly PricingCollection[],
+): Map<string, number> {
+  const dates = new Map<string, Map<string, number[]>>();
+  for (const { artist, season, createdAt } of collections) {
+    const date = createdAt ? Date.parse(createdAt) : Number.NaN;
+    if (Number.isNaN(date)) continue;
+    let seasons = dates.get(artist);
+    if (!seasons) {
+      seasons = new Map();
+      dates.set(artist, seasons);
+    }
+    const list = seasons.get(season);
+    if (list) list.push(date);
+    else seasons.set(season, [date]);
+  }
+  const order = new Map<string, number>();
+  for (const [artist, seasons] of dates) {
+    [...seasons]
+      .sort(([, a], [, b]) => median(a) - median(b))
+      .forEach(([season], i) => {
+        order.set(`${artist}|${season}`, i);
+      });
+  }
+  return order;
+}
+
+/**
+ * Expected prices, with rare objekts following what the same member's others
+ * of that class go for: a popular member's Premier is dearer than the rest.
+ * First the ones from the same season, else from the seasons either side,
+ * which count half. They're compared by how far each is from its own
+ * expected price, so a 60-copy objekt isn't priced like a 120-copy one.
+ */
+export function followMembers(
+  collections: readonly PricingCollection[],
+  floors: ReadonlyMap<string, number>,
+  copies: ReadonlyMap<string, number>,
+  expected: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const order = seasonOrder(collections);
+  const key = (c: PricingCollection, season: number) =>
+    `${c.artist}|${c.member}|${c.class}|${season}`;
+  const place = (c: PricingCollection) => order.get(`${c.artist}|${c.season}`);
+  // Priced ones by member, class and season: log of ask ÷ expected.
+  const asked = new Map<string, { slug: string; off: number }[]>();
+  for (const c of collections) {
+    const floor = floors.get(c.slug);
+    const usual = expected.get(c.slug);
+    const season = place(c);
+    if (!floor || !usual || season === undefined) continue;
+    const entry = { slug: c.slug, off: Math.log(floor / usual) };
+    const list = asked.get(key(c, season));
+    if (list) list.push(entry);
+    else asked.set(key(c, season), [entry]);
+  }
+  const result = new Map(expected);
+  const cap = Math.log(MEMBER_CAP);
+  for (const c of collections) {
+    const usual = expected.get(c.slug);
+    const minted = copies.get(c.slug);
+    const season = place(c);
+    if (!usual || !minted || season === undefined) continue;
+    if (minted >= MEMBER_PRICED_COPIES && !isPrized(c)) continue;
+    const others = (seasons: number[]) =>
+      seasons.flatMap((at) =>
+        (asked.get(key(c, at)) ?? []).flatMap(({ slug, off }) => {
+          const alike = (copies.get(slug) ?? 0) / minted;
+          return slug !== c.slug &&
+            alike <= SIMILAR_COPIES &&
+            alike >= 1 / SIMILAR_COPIES
+            ? [off]
+            : [];
+        }),
+      );
+    const same = others([season]);
+    const near = same.length > 0 ? [] : others([season - 1, season + 1]);
+    const offs = same.length > 0 ? same : near;
+    if (offs.length === 0) continue;
+    const off = Math.min(cap, Math.max(-cap, median(offs)));
+    const weight = same.length > 0 ? 1 : near.length / (near.length + 1);
+    result.set(c.slug, usual * Math.exp(off * weight));
+  }
+  return result;
+}
+
+/** Priced objekts a season and class needs before it has a flat price. */
+const FLAT_MIN = 3;
+/** How far up from the cheapest it is: one stray ask doesn't set it. */
+const FLAT_SHARE = 0.1;
+
+/**
+ * What a common objekt (COMMON_COPIES or more) sells for whatever it is: the
+ * cheapest ones of its season and class. By slug, for those with a flat.
+ */
+export function flatPrices(
+  collections: readonly PricingCollection[],
+  floors: ReadonlyMap<string, number>,
+  copies: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const groups = new Map<string, { slugs: string[]; asks: number[] }>();
+  for (const c of collections) {
+    if ((copies.get(c.slug) ?? 0) < COMMON_COPIES || isPrized(c)) continue;
+    const key = `${c.artist}|${c.season}|${c.class}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { slugs: [], asks: [] };
+      groups.set(key, group);
+    }
+    group.slugs.push(c.slug);
+    const floor = floors.get(c.slug);
+    if (floor) group.asks.push(floor);
+  }
+  const flat = new Map<string, number>();
+  for (const { slugs, asks } of groups.values()) {
+    if (asks.length < FLAT_MIN) continue;
+    asks.sort((a, b) => a - b);
+    const price = asks[Math.floor(asks.length * FLAT_SHARE)];
+    for (const slug of slugs) flat.set(slug, price);
+  }
+  return flat;
 }
 
 /**

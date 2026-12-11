@@ -208,9 +208,7 @@ function CollectionDetail({
                       ? `floor ${usd(c.floorUsd)}`
                       : c.estimated
                         ? "estimate"
-                        : c.tooRare
-                          ? "too rare to estimate"
-                          : undefined
+                        : undefined
                   }
                 />
                 <Fact

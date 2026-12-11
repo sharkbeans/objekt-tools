@@ -5,7 +5,6 @@ import {
   BanIcon,
   ChevronDownIcon,
   CircleDashedIcon,
-  GemIcon,
   LockIcon,
   TagIcon,
   TriangleAlertIcon,
@@ -295,20 +294,10 @@ export function Portfolio({
           note="transferable objekts"
           info={
             <TipRows>
-              {d.unvaluedObjekts > d.tooRareObjekts && (
-                <TipRow mark={<BanIcon className="size-3.5" />}>
-                  <strong>
-                    {(d.unvaluedObjekts - d.tooRareObjekts).toLocaleString()}
-                  </strong>{" "}
-                  with no similar objekts
-                </TipRow>
-              )}
-              {d.tooRareObjekts > 0 && (
-                <TipRow mark={<GemIcon className="size-3.5" />}>
-                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> too rare
-                  (under 100 minted)
-                </TipRow>
-              )}
+              <TipRow mark={<BanIcon className="size-3.5" />}>
+                <strong>{d.unvaluedObjekts.toLocaleString()}</strong> with no
+                similar objekts
+              </TipRow>
               <TipRow mark={<LockIcon className="size-3.5" />}>
                 <strong>
                   {data.totals.excludedUntransferable.toLocaleString()}
@@ -450,18 +439,14 @@ export function Portfolio({
         <Panel
           title="Not counted"
           note={objekts(d.unvaluedObjekts)}
-          info="Too rare to estimate"
+          info="No similar objekts"
         >
           <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
             {d.unvalued.map((c) => (
               <button
                 type="button"
                 key={c.collectionId}
-                title={
-                  c.tooRare
-                    ? `${shortName(c)}, too rare to estimate`
-                    : shortName(c)
-                }
+                title={shortName(c)}
                 onClick={() => openCollection(c)}
                 className="relative rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >

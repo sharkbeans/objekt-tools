@@ -153,8 +153,6 @@ export type Derived = {
   /** No price, and nothing to estimate one by: left out of the total. */
   unvalued: ValuedCollection[];
   unvaluedObjekts: number;
-  /** Of those, the ones with too few copies minted to estimate. */
-  tooRareObjekts: number;
   /** Counted collections valued well under their lowest ask. */
   adjusted: ValuedCollection[];
   /** Value of every counted copy beyond the first of a collection. */
@@ -205,7 +203,6 @@ export function derive(data: InventoryValueResponse): Derived {
     valuedObjekts: objekts(counted),
     unvalued,
     unvaluedObjekts: objekts(unvalued),
-    tooRareObjekts: objekts(unvalued.filter((c) => c.tooRare)),
     adjusted: counted.filter((c) => c.adjusted),
     sparesUsd,
     spareObjekts,
