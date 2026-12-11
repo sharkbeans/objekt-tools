@@ -1,6 +1,8 @@
 // Numbers the Value tab shows, derived in the browser from the wallet
 // valuation and its price history.
 
+import type { ObjektFilterState } from "@/components/objekt/objekt-filter-bar";
+import { inventoryFilterMatcher } from "@/lib/inventory-filter-match";
 import type {
   InventoryValueResponse,
   PricedTier,
@@ -8,6 +10,7 @@ import type {
   ValueTier,
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
+import { objektMatchesSearch } from "@/lib/objekt-search";
 
 // Dark steps of the reference palette: categorical slots in fixed order,
 // status colors kept apart for up/down.
@@ -126,6 +129,52 @@ export function groupBy(
   return [...map.values()].sort(
     (a, b) => b.valueUsd - a.valueUsd || b.objekts - a.objekts,
   );
+}
+
+/**
+ * The collections a search and its filters let through. A search can name
+ * serials (#1-100), so a collection keeps only the copies that match, and
+ * counts only those.
+ */
+export function filterCollections(
+  rows: ValuedCollection[],
+  filters: ObjektFilterState,
+): ValuedCollection[] {
+  const search = filters.search.trim();
+  const bySerial = search.includes("#");
+  const matches = inventoryFilterMatcher({
+    artist: filters.artist,
+    member: filters.member,
+    season: filters.season,
+    class: filters.class,
+    onOffline: filters.on_offline,
+  });
+  const out: ValuedCollection[] = [];
+  for (const c of rows) {
+    if (!matches({ ...c, serial: 0 })) continue;
+    if (!bySerial) {
+      if (!search || objektMatchesSearch(c, search)) out.push(c);
+      continue;
+    }
+    const serials = c.serials.filter(({ serial }) =>
+      objektMatchesSearch({ ...c, serial }, search),
+    );
+    if (serials.length === c.serials.length) {
+      out.push(c);
+    } else if (serials.length > 0) {
+      const owned = serials.length;
+      out.push({
+        ...c,
+        serials,
+        owned,
+        valueUsd:
+          c.valueUsd === null || c.priceUsd === null
+            ? null
+            : c.priceUsd * owned,
+      });
+    }
+  }
+  return out;
 }
 
 export type Mover = {

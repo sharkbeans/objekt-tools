@@ -456,7 +456,7 @@ Top to bottom:
 | Tiles | Objekts counted, duplicates, top 10, not counted |
 | Most valuable, Biggest moves | One copy's price, never × copies owned |
 | By member, By season | Totals |
-| All objekts | Every collection with its price |
+| All objekts | Every collection with its price, searchable and filterable |
 | Not counted | Anything with nothing similar to go by |
 
 **Activity groups**

@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
+import {
+  defaultFilters,
+  ObjektFilterBar,
+  type ObjektFilterState,
+} from "@/components/objekt/objekt-filter-bar";
 import type {
   InventoryValueResponse,
   ValuedCollection,
@@ -9,7 +14,14 @@ import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
 import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
-import { type Derived, FEW, groupBy, SOLID, THIN } from "./derive";
+import {
+  type Derived,
+  FEW,
+  filterCollections,
+  groupBy,
+  SOLID,
+  THIN,
+} from "./derive";
 import { shortName } from "./shared";
 
 type GroupKey = "member" | "season" | "class" | "none";
@@ -33,8 +45,22 @@ export function Binder({
   const [hideUnpriced, setHideUnpriced] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
 
+  const [filters, setFilters] = useState<ObjektFilterState>(defaultFilters);
+  // Thousands of collections: the search box answers first, the grid follows.
+  const shown = useDeferredValue(filters);
+  const found = useMemo(
+    () => filterCollections(data.collections, shown),
+    [data, shown],
+  );
+  // A search by serial narrows a collection to its matching copies; the
+  // dialog still shows all of them.
+  const byId = useMemo(
+    () => new Map(data.collections.map((c) => [c.collectionId, c])),
+    [data],
+  );
+
   const groups = useMemo(() => {
-    let rows = data.collections;
+    let rows = found;
     if (hideUnpriced) rows = rows.filter((c) => c.valueUsd !== null);
     const sorted = [...rows].sort((a, b) =>
       sort === "floor"
@@ -44,20 +70,18 @@ export function Binder({
             Math.min(...b.serials.map((s) => s.serial))
           : (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
     );
-    return by === "none"
-      ? [
-          {
-            key: "All objekts",
-            valueUsd: d.totalUsd,
-            objekts: data.totals.objekts,
-            collections: sorted,
-          },
-        ]
-      : groupBy(sorted, (c) => c[by]);
-  }, [data, d.totalUsd, by, sort, hideUnpriced]);
+    return groupBy(sorted, by === "none" ? () => "All objekts" : (c) => c[by]);
+  }, [found, by, sort, hideUnpriced]);
 
   return (
     <div className="space-y-6">
+      <ObjektFilterBar
+        filters={filters}
+        onChange={setFilters}
+        showSort={false}
+        showFilterMode={false}
+        searchPlaceholder="Search: jw a201z, sy divine, !dco #1-100…"
+      />
       <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <TierLegend />
@@ -93,6 +117,12 @@ export function Binder({
         </div>
       </section>
 
+      {groups.length === 0 && (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          No objekts found
+        </p>
+      )}
+
       {groups.map((g) => {
         const expanded = open.has(g.key) || g.collections.length <= PREVIEW;
         const share = d.totalUsd > 0 ? g.valueUsd / d.totalUsd : 0;
@@ -115,7 +145,11 @@ export function Binder({
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
               {(expanded ? g.collections : g.collections.slice(0, PREVIEW)).map(
                 (c) => (
-                  <PriceCard key={c.collectionId} c={c} />
+                  <PriceCard
+                    key={c.collectionId}
+                    c={c}
+                    full={byId.get(c.collectionId) ?? c}
+                  />
                 ),
               )}
             </div>
@@ -135,7 +169,14 @@ export function Binder({
   );
 }
 
-function PriceCard({ c }: { c: ValuedCollection }) {
+const PriceCard = memo(function PriceCard({
+  c,
+  full,
+}: {
+  c: ValuedCollection;
+  /** The collection with every copy, for the dialog. */
+  full: ValuedCollection;
+}) {
   const { short: usd } = useMoney();
   const counted = c.valueUsd !== null;
   const asking = !counted && c.floorUsd !== null;
@@ -145,7 +186,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
     <figure className="group space-y-1.5">
       <button
         type="button"
-        onClick={() => openCollection(c)}
+        onClick={() => openCollection(full)}
         aria-label={`Details for ${shortName(c)}`}
         className="relative block w-full rounded-[6px] text-left transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
@@ -193,7 +234,7 @@ function PriceCard({ c }: { c: ValuedCollection }) {
       </figcaption>
     </figure>
   );
-}
+});
 
 /** Key for the bars on each card. */
 function TierLegend() {
