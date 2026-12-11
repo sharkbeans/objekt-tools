@@ -604,11 +604,13 @@ export type CollectionMarketDetail = {
   }[];
   /** Trade posts that offer (have) or want it; null when that call failed. */
   tradePosts: { have: number; want: number } | null;
+  /** Copies in existence, and how many can be sent; null when that failed. */
+  copies: { total: number; transferable: number } | null;
 };
 
 /**
- * One collection's stats, cheapest 100 listings, 30-day history and trade
- * post counts, uncached.
+ * One collection's stats, cheapest 100 listings, 30-day history, trade post
+ * counts and copies, uncached.
  */
 export async function getCollectionMarketDetail(
   slug: string,
@@ -620,7 +622,7 @@ export async function getCollectionMarketDetail(
   > & {
     list?: { profile?: { nickname?: string | null } | null } | null;
   };
-  const [stats, listings, history, tradePosts] = await Promise.all([
+  const [stats, listings, history, tradePosts, copies] = await Promise.all([
     getJson<CollectionMarketDetail["stats"]>(`/market/${encoded}/stats`),
     getJson<{ items: RawListing[] }>(
       `/market/${encoded}/listings?sortBy=price&sortDir=asc&limit=100`,
@@ -631,6 +633,9 @@ export async function getCollectionMarketDetail(
     // Extra context only: the dialog still works without it.
     getJson<{ have: number; want: number }>(
       `/trade/collections/${encoded}/post-counts`,
+    ).catch(() => null),
+    getJson<{ total: number; transferable: number }>(
+      `/collections/${encoded}/metadata`,
     ).catch(() => null),
   ]);
   return {
@@ -648,6 +653,10 @@ export async function getCollectionMarketDetail(
     })),
     history: history.points,
     tradePosts,
+    copies: copies && {
+      total: copies.total,
+      transferable: copies.transferable,
+    },
   };
 }
 

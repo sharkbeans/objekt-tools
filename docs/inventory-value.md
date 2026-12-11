@@ -318,6 +318,7 @@ at that URL, spec at `/spec.json`). The owner OK'd using it in December 2026.
 | `/lists/{slug}/export` | A seller's whole sale list | All ~550, at most every 6 h |
 | `/lists/{slug}` | Whether a list is still public | Rarely |
 | `/market/{slug}/listings` | The pop-up, finding new sale lists | When needed; up to 50 per wallet |
+| `/collections/{slug}/metadata` | Scanned copies and tradable %, in the pop-up | When opened |
 | `/market/{slug}/stats` | The pop-up | When opened |
 | `/market/{slug}/history` | The chart. Starts 2026-10-25 | Up to 300 per wallet, kept 30 min |
 | `/transfers/{address}` | "Your wallet" line, where sold copies went | When needed |
@@ -325,8 +326,9 @@ at that URL, spec at `/spec.json`). The owner OK'd using it in December 2026.
 
 > **Before production:** the list of endpoints we sent the owner had
 > `/listings` for the pop-up only. It didn't have the two `/lists` endpoints,
-> `/market/rates`, reading other sellers' transfers, or keeping a record of
-> asking prices. Check they're fine with these.
+> `/collections/{slug}/metadata`, `/market/rates`, reading other sellers'
+> transfers, or keeping a record of asking prices. Check they're fine with
+> these.
 
 **What doesn't exist:**
 

@@ -143,6 +143,7 @@ function CollectionDetail({
   const { format: usd } = useMoney();
   const { detail, error } = useDetail(c.slug);
   const serials = [...c.serials].sort((a, b) => a.serial - b.serial);
+  const copies = detail?.copies?.total ?? c.copiesInExistence;
 
   const market = (part: MarketPart) =>
     !c.slug ? (
@@ -222,6 +223,24 @@ function CollectionDetail({
                 />
               </dl>
               {c.slug && (
+                <dl className="flex flex-wrap gap-x-4 gap-y-2 text-sm sm:gap-x-6">
+                  <Fact
+                    k={c.onOffline === "online" ? "Copies" : "Scanned copies"}
+                    v={copies?.toLocaleString() ?? "—"}
+                  />
+                  <Fact
+                    k="Tradable"
+                    v={
+                      detail || error ? (
+                        tradable(detail)
+                      ) : (
+                        <span className="inline-block h-3.5 w-20 t-bone-pulse rounded bg-muted/50" />
+                      )
+                    }
+                  />
+                </dl>
+              )}
+              {c.slug && (
                 <Button asChild variant="outline" size="sm">
                   <a
                     href={apolloUrl(c.slug)}
@@ -239,15 +258,7 @@ function CollectionDetail({
           {/* Serials */}
           {serials.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-sm font-semibold">
-                Your serials
-                {c.copiesInExistence !== null && (
-                  <span className="font-normal text-muted-foreground">
-                    {" "}
-                    of {c.copiesInExistence.toLocaleString()} minted
-                  </span>
-                )}
-              </h3>
+              <h3 className="text-sm font-semibold">Your serials</h3>
               <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
                 {serials.map((s) => (
                   <span
@@ -267,6 +278,14 @@ function CollectionDetail({
       {market("book")}
     </div>
   );
+}
+
+/** "78.95% (15)": the share of copies that can be sent, and how many. */
+function tradable(detail: CollectionMarketDetail | null) {
+  if (!detail?.copies?.total) return "—";
+  const { total, transferable } = detail.copies;
+  const share = ((transferable / total) * 100).toFixed(2);
+  return `${share}% (${transferable.toLocaleString()})`;
 }
 
 /** The market's numbers and chart, or its order book and listings. */
@@ -314,7 +333,7 @@ function Market({
             <Fact
               k="Listed"
               v={listed === null ? "—" : `${(listed * 100).toFixed(1)}%`}
-              sub="of minted"
+              sub="of copies"
             />
           </dl>
         </section>
@@ -638,7 +657,7 @@ function Fact({
   strong,
 }: {
   k: string;
-  v: string;
+  v: React.ReactNode;
   sub?: string;
   strong?: boolean;
 }) {
