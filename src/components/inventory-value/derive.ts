@@ -123,8 +123,8 @@ export type Mover = {
   fromUsd: number;
   toUsd: number;
   change: number;
-  /** Change × copies owned: what it did to this wallet. */
-  impactUsd: number;
+  /** For one objekt: times the copies owned, it read as one objekt's drop. */
+  changeUsd: number;
 };
 
 export type Derived = {
@@ -225,8 +225,8 @@ export function movers(
       fromUsd: ch.fromUsd,
       toUsd: ch.toUsd,
       change: ch.toUsd / ch.fromUsd - 1,
-      impactUsd: (ch.toUsd - ch.fromUsd) * c.owned,
+      changeUsd: ch.toUsd - ch.fromUsd,
     });
   }
-  return out.sort((a, b) => Math.abs(b.impactUsd) - Math.abs(a.impactUsd));
+  return out.sort((a, b) => Math.abs(b.changeUsd) - Math.abs(a.changeUsd));
 }

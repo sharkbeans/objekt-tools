@@ -109,11 +109,9 @@ export function Portfolio({
       ? series[series.length - 1] / series[0] - 1
       : null;
   const moved = useMemo(() => movers(data.collections, h), [data, h]);
-  const gainers = moved.filter((m) => m.impactUsd > 0).slice(0, 5);
-  const losers = moved.filter((m) => m.impactUsd < 0).slice(0, 5);
-  // How a mover's figure adds up: "186 × $10 → $2.50".
-  const moverNote = (m: Mover) =>
-    `${m.collection.owned > 1 ? `${m.collection.owned.toLocaleString()} × ` : ""}${each(m.fromUsd)} → ${each(m.toUsd)}`;
+  const gainers = moved.filter((m) => m.changeUsd > 0).slice(0, 5);
+  const losers = moved.filter((m) => m.changeUsd < 0).slice(0, 5);
+  const moverNote = (m: Mover) => `${each(m.fromUsd)} → ${each(m.toUsd)}`;
   const [showAll, setShowAll] = useState(false);
   const openCollection = useOpenCollection();
   const allRef = useRef<HTMLElement>(null);
@@ -197,7 +195,7 @@ export function Portfolio({
                 label="Biggest price drop"
                 c={losers[0].collection}
                 note={moverNote(losers[0])}
-                value={`−${usd(Math.abs(losers[0].impactUsd))}`}
+                value={`−${each(Math.abs(losers[0].changeUsd))}`}
                 color={DOWN}
               />
             ) : (
@@ -213,7 +211,7 @@ export function Portfolio({
                 label="Biggest price rise"
                 c={gainers[0].collection}
                 note={moverNote(gainers[0])}
-                value={`+${usd(gainers[0].impactUsd)}`}
+                value={`+${each(gainers[0].changeUsd)}`}
                 color={UP}
               />
             ) : (
@@ -382,7 +380,7 @@ export function Portfolio({
         {/* Movers */}
         <Panel
           title={`Biggest moves, ${range}`}
-          info={h ? "Price changes × your copies" : undefined}
+          info={h ? "Price per objekt" : undefined}
         >
           {!h ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -598,7 +596,7 @@ function Highlight({
 }: {
   label: string;
   c: Derived["priciest"][number];
-  /** A second line under the name, e.g. how a mover's figure adds up. */
+  /** A second line under the value, e.g. a mover's prices. */
   note?: string;
   value: string;
   color?: string;
@@ -625,10 +623,7 @@ function Highlight({
           </span>
           {note && (
             <span className="block text-xs text-muted-foreground tabular-nums">
-              <span className="max-sm:hidden">{note}</span>
-              <span className="sm:hidden">
-                {c.owned.toLocaleString()} {c.owned === 1 ? "copy" : "copies"}
-              </span>
+              {note}
             </span>
           )}
         </span>
@@ -748,7 +743,7 @@ function MoverList({
   items: ReturnType<typeof movers>;
   color: string;
 }) {
-  const { format: usd, each } = useMoney();
+  const { each } = useMoney();
   const openCollection = useOpenCollection();
   return (
     <div>
@@ -777,8 +772,8 @@ function MoverList({
                   className="text-xs font-semibold tabular-nums"
                   style={{ color }}
                 >
-                  {m.impactUsd > 0 ? "+" : "−"}
-                  {usd(Math.abs(m.impactUsd))}
+                  {m.changeUsd > 0 ? "+" : "−"}
+                  {each(Math.abs(m.changeUsd))}
                 </p>
               </button>
             </li>

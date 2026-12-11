@@ -288,8 +288,9 @@ tooltip shows objekts held that day.
   is null and the page shows only the "Today's transferable objekts" line.
 - The share card and `og` image still use `priceFloorUsd`.
 
-"Biggest moves" stays price-only: the change in price × copies owned today, only
-for collections priced since the start of the range. Changes under 1% are
+"Biggest moves" and the biggest drop and rise are one objekt's price change,
+not times the copies owned: −$384 for 384 copies that went $3 → $2 read as one
+objekt losing $384. Only for collections priced since the start of the range. Changes under 1% are
 exchange rates and left out.
 
 ## Currency
