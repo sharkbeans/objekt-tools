@@ -4,7 +4,9 @@ What a Cosmo wallet is worth, priced from WTS listings on objekt.top. It's the
 **Value** tab on a collector's page (`/@nick/value`).
 
 This is the reference for how it works and how to change it. If you change how
-prices work, update this file in the same commit.
+prices work, update this file in the same commit, and the public page at
+`/docs/inventory-value` (`src/app/docs/inventory-value/page.tsx`), which says most
+of this for visitors.
 
 **Contents**
 
@@ -222,7 +224,7 @@ Real ones from 2026-12-11. For any objekt:
 4. `npm test`
 5. Look at a few wallets, including a big one with everything from Premiers to
    bulk commons.
-6. Update this file.
+6. Update this file, and the public page at `/docs/inventory-value`.
 
 | To… | Change |
 |---|---|
@@ -471,7 +473,8 @@ Top to bottom:
 - Say **WTS listings** and **floor**. Not "selling", "for sale", "asks" or
   "lowest ask".
 - Short labels. No sentences explaining how a number was worked out; that goes
-  here.
+  here and on `/docs/inventory-value`, which the tab links to as "How value
+  works".
 - No colored borders on cards. The bars already show the group.
 - Sell is the main button in the pop-up, since people mostly look at their own.
 - Green and red changes always have ▲ or ▼ too.
@@ -507,6 +510,7 @@ listings are public.
 | `src/lib/inventory-value-rate-limit.ts` | Request limits |
 | `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates`, `PUT privacy` hides your own value |
 | `src/components/inventory-value/` | The page. `value-tab.tsx` → `portfolio.tsx` → `binder.tsx`, `collection-dialog.tsx` |
+| `src/app/docs/inventory-value/page.tsx` | This doc for visitors, at `/docs/inventory-value` |
 | `src/lib/value-privacy.server.ts` | Who may see a value |
 | `scripts/inventory-prices.ts` | `npm run inventory:check` |
 

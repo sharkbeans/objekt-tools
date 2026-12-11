@@ -20,9 +20,10 @@ import type {
   ValuedCollection,
 } from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
+import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
 import { SLOT, tierHint } from "./derive";
-import { ConfidenceBars, shortName, ValueLine } from "./shared";
+import { shortName, ValueLine } from "./shared";
 
 /**
  * Click any objekt for what we know about it: your

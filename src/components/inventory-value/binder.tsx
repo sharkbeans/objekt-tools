@@ -7,9 +7,10 @@ import type {
 } from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
+import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
 import { type Derived, FEW, groupBy, SOLID, THIN } from "./derive";
-import { ConfidenceBars, shortName } from "./shared";
+import { shortName } from "./shared";
 
 type GroupKey = "member" | "season" | "class" | "none";
 type Sort = "value" | "floor" | "serial";

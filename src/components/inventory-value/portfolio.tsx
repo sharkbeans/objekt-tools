@@ -17,6 +17,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
 import { useOpenCollection } from "./collection-dialog";
+import { ConfidenceBars } from "./confidence-bars";
 import { CurrencyMenu, useMoney } from "./currency";
 import {
   type Derived,
@@ -38,7 +39,6 @@ import {
   MoverRowGhost,
 } from "./placeholders";
 import {
-  ConfidenceBars,
   Delta,
   DOWN,
   historyNote,

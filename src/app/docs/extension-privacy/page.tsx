@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { DocPage, Ext, List, Section } from "../_components/doc";
 
 // The privacy policy for the "Objekt Match" browser extension.
 //
@@ -9,9 +9,8 @@ import type { ReactNode } from "react";
 // file is not tracked (the repo ignores *.md), so a build could never read it —
 // keep the two in step by hand when either changes.
 //
-// Without this route, /extension-privacy fell through to the [address] profile
-// page and rendered an empty profile for a user called "extension-privacy",
-// with a 200, which is what a store reviewer following the link would have seen.
+// It was at /extension-privacy, which both stores and published versions of the
+// extension still link to: next.config.ts redirects that here.
 
 export const metadata: Metadata = {
   title: "Extension privacy policy | objekt.my",
@@ -21,51 +20,17 @@ export const metadata: Metadata = {
 
 const LAST_UPDATED = "2026-09-24";
 
-function Section({
-  title,
-  id,
-  children,
-}: {
-  title: string;
-  id?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} className="scroll-mt-20 space-y-3">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function List({ children }: { children: ReactNode }) {
-  return <ul className="list-disc space-y-1.5 pl-5">{children}</ul>;
-}
-
-function Ext({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="underline underline-offset-4 hover:text-primary"
-    >
-      {children}
-    </a>
-  );
-}
-
 export default function ExtensionPrivacyPage() {
   return (
-    <article className="mx-auto max-w-2xl space-y-8 px-4 py-10 text-sm leading-relaxed sm:text-base">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold">Privacy policy — Objekt Match</h1>
-        <p className="text-muted-foreground">
+    <DocPage
+      title="Privacy policy — Objekt Match"
+      lead={
+        <>
           Last updated {LAST_UPDATED}. Applies to the browser extension
           &ldquo;Objekt Match&rdquo; for Chrome/Chromium and Firefox.
-        </p>
-      </header>
-
+        </>
+      }
+    >
       <Section title="The short version">
         <p>
           The extension keeps a local index of Discord trade posts so you can
@@ -286,6 +251,6 @@ export default function ExtensionPrivacyPage() {
       <p className="text-xs text-muted-foreground">
         Not affiliated with Discord, MODHAUS or COSMO.
       </p>
-    </article>
+    </DocPage>
   );
 }

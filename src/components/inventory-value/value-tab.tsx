@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import type { InventoryValueResponse } from "@/lib/inventory-value";
 import { CollectionDialogProvider } from "./collection-dialog";
@@ -8,7 +9,7 @@ import { CurrencyProvider } from "./currency";
 import { derive } from "./derive";
 import { Portfolio } from "./portfolio";
 import { PortfolioSkeleton, Reveal } from "./skeleton";
-import { HiddenValue, ValuePrivacy } from "./value-privacy";
+import { HiddenValue, quietLink, ValuePrivacy } from "./value-privacy";
 import { ValuedAt } from "./valued-at";
 
 class ValueError extends Error {
@@ -125,7 +126,12 @@ function ValueTabContent({
       {/* Outside the reveal, holding its height from the first frame, so
           the panel under it never shifts down when the value lands. */}
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <ValuePrivacy nickname={nickname} address={address} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Link href="/docs/inventory-value" className={quietLink}>
+            How value works
+          </Link>
+          <ValuePrivacy nickname={nickname} address={address} />
+        </div>
         {data && (
           <ValuedAt
             at={data.valuedAt}

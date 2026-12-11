@@ -63,8 +63,8 @@ export function LinesDiagram({
       <title>How the two lines move</title>
       <path d={gap} fill={walletColor} opacity={0.14} />
       <text
-        x={26}
-        y={price(26) + 17}
+        x={10}
+        y={price(10) + 17}
         fontSize={9}
         fill="currentColor"
         className="text-muted-foreground"

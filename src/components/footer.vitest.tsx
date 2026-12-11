@@ -27,7 +27,7 @@ describe("SiteDisclaimerFooter", () => {
 
   it.each([
     "/match",
-    "/extension-privacy",
+    "/docs/extension-privacy",
   ])("shows the matching disclaimer on %s", (path) => {
     pathnameState.value = path;
 

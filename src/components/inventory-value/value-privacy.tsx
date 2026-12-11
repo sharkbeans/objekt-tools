@@ -20,7 +20,7 @@ const valuePath = (nickname: string) =>
     currentSection: "collect",
   });
 
-const quietLink =
+export const quietLink =
   "text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline";
 
 /**

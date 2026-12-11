@@ -277,21 +277,18 @@ describe("sections (enabled)", () => {
     assert.equal(isRootOnlyPath("/link"), true);
     assert.equal(isRootOnlyPath("/proofshot"), true);
     assert.equal(isRootOnlyPath("/spin"), true);
+    assert.equal(isRootOnlyPath("/docs"), true);
+    assert.equal(isRootOnlyPath("/docs/inventory-value"), true);
     assert.equal(isRootOnlyPath("/sign-in"), true);
     assert.equal(isRootOnlyPath("/@nick"), true);
     assert.equal(isRootOnlyPath("/%40nick"), true);
     assert.equal(isRootOnlyPath("/u/@nick"), true);
-    // The extension store listings and the extension's own panel link here —
-    // one stable URL. Before this was root-only it fell through to the
-    // [address] profile route and rendered an empty profile with a 200.
-    assert.equal(isRootOnlyPath("/extension-privacy"), true);
     // The extension's static assets under public/extension/.
     assert.equal(isRootOnlyPath("/extension"), true);
     assert.equal(isRootOnlyPath("/extension/"), true);
-    // Segment-bounded: "/extension" does not swallow its siblings, so
-    // "/extension-privacy" is root-only on its own entry, not by prefix.
+    // Segment-bounded: "/extension" does not swallow its siblings.
     assert.equal(isRootOnlyPath("/extensions"), false);
-    assert.equal(isRootOnlyPath("/extension-privacy-old"), false);
+    assert.equal(isRootOnlyPath("/extension-privacy"), false);
     assert.equal(isRootOnlyPath("/"), false);
     assert.equal(isRootOnlyPath("/linkage"), false);
     assert.equal(isRootOnlyPath("/list"), false);

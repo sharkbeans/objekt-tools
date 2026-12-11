@@ -76,6 +76,13 @@ const nextConfig: NextConfig = {
         destination: "/match",
         permanent: true,
       },
+      // Both extension stores, and the extension itself, link to the policy
+      // here. Keep this for as long as they do.
+      {
+        source: "/extension-privacy",
+        destination: "/docs/extension-privacy",
+        permanent: false,
+      },
     ];
   },
   images: {

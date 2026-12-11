@@ -15,7 +15,7 @@ function getDisclaimerText(
     return "Fan-made grid and trade-matching tools for Cosmo collectors · not affiliated with or endorsed by MODHAUS or COSMO · all content is user-generated";
   }
 
-  if (pathname.startsWith("/match") || pathname.startsWith("/extension")) {
+  if (pathname.startsWith("/match") || pathname.startsWith("/docs/extension")) {
     return "Fan-made Discord trade-matching tool · not affiliated with or endorsed by MODHAUS, COSMO or Discord · no real objekts are distributed";
   }
 

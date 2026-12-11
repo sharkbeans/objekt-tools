@@ -45,6 +45,8 @@ const ROOT_ONLY_PREFIXES = [
   "/link",
   "/proofshot",
   "/spin",
+  // How things work, and the extension's privacy policy.
+  "/docs",
   "/sign-in",
   "/sign-up",
   // An objekt.my account's card (/u/@nick).
@@ -52,9 +54,6 @@ const ROOT_ONLY_PREFIXES = [
   // Device-authorization approval page. Must be root-only: it is the
   // verification_uri handed to other devices, so it needs one stable URL.
   "/device",
-  // The browser extension's privacy policy. One stable URL, because it is
-  // entered into both extension stores and linked from the extension itself.
-  "/extension-privacy",
   // The extension's store badges and demo clips (public/extension/), so they
   // load from any host. The bare /extension redirects to /match in
   // next.config.ts, which runs before this proxy.
