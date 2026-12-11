@@ -47,7 +47,7 @@ describe("sections (disabled mode)", () => {
     // Collections are /@nick on every host.
     assert.equal(sectionHref("/collection/abc"), "/@abc");
     assert.equal(sectionHref("/collection/abc?view=value"), "/@abc/value");
-    assert.equal(sectionHref("/collection/abc?view=progress"), "/@abc");
+    assert.equal(sectionHref("/collection/abc?view=progress"), "/@abc/grids");
     assert.equal(sectionHref("/collection"), "/collection");
     assert.equal(sectionHref("/notifications"), "/notifications");
     assert.equal(
@@ -186,12 +186,12 @@ describe("sections (enabled)", () => {
     assert.deepEqual(rootCollectionRoute("/@nick", "?view=value&a=1"), {
       redirect: "/@nick/value?a=1",
     });
-    // Old Grids links open the default tab, which is Grids.
+    // So do the grids, for their own link preview.
     assert.deepEqual(rootCollectionRoute("/@nick/grids", "?a=1"), {
-      redirect: "/@nick?a=1",
+      rewrite: "/collection/nick?a=1&view=progress",
     });
     assert.deepEqual(rootCollectionRoute("/@nick", "?view=progress&a=1"), {
-      redirect: "/@nick?a=1",
+      redirect: "/@nick/grids?a=1",
     });
     const wallet = `0x${"a".repeat(40)}`;
     assert.deepEqual(rootCollectionRoute(`/@${wallet}`, ""), {
@@ -203,7 +203,7 @@ describe("sections (enabled)", () => {
     });
     assert.deepEqual(
       rootCollectionRoute("/collection/nick", "?view=progress"),
-      { redirect: "/@nick" },
+      { redirect: "/@nick/grids" },
     );
     assert.deepEqual(rootCollectionRoute("/collection/nick", "?view=value"), {
       redirect: "/@nick/value",
@@ -227,7 +227,7 @@ describe("sections (enabled)", () => {
     );
     assert.equal(
       retiredHostRedirect(collect, "/@nick", "?view=progress"),
-      "https://objekt.my/@nick",
+      "https://objekt.my/@nick/grids",
     );
     assert.equal(
       retiredHostRedirect(collect, "/@nick/member", ""),

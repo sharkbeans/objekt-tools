@@ -151,39 +151,3 @@ export async function loadOverviewRollups(
 
   return mergeProgressRollups(totals, owned);
 }
-
-export type OverviewSummary = {
-  owned: number;
-  total: number;
-  percent: number;
-  byArtist: { artist: string; owned: number; total: number }[];
-};
-
-/** Flattens rollups into the headline figures an OG card can render. */
-export function summarizeOverview(rollups: ProgressRollup[]): OverviewSummary {
-  let owned = 0;
-  let total = 0;
-  const byArtist = new Map<string, { owned: number; total: number }>();
-
-  for (const row of rollups) {
-    owned += row.owned;
-    total += row.total;
-    const existing = byArtist.get(row.artist);
-    if (existing) {
-      existing.owned += row.owned;
-      existing.total += row.total;
-    } else {
-      byArtist.set(row.artist, { owned: row.owned, total: row.total });
-    }
-  }
-
-  return {
-    owned,
-    total,
-    percent: total > 0 ? Math.round((owned / total) * 1000) / 10 : 0,
-    byArtist: [...byArtist.entries()]
-      .map(([artist, counts]) => ({ artist, ...counts }))
-      .filter((row) => row.total > 0)
-      .sort((a, b) => b.total - a.total),
-  };
-}

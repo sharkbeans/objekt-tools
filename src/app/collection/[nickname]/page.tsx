@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { HuntingChip } from "@/components/progress/hunting-chip";
 import { ProgressOverviewContent } from "@/components/progress/progress-overview-content";
 import { getSession } from "@/lib/auth-server";
+import type { EmbedCard } from "@/lib/collection-embed";
 import { resolveNickname } from "@/lib/cosmo/resolve-nickname";
 import { db } from "@/lib/db";
 import { cosmoAccount } from "@/lib/db/schema";
@@ -13,21 +14,42 @@ import { sectionAbsoluteUrl, sectionHref } from "@/lib/sections";
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ nickname: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   const nickname = decodeRouteParam((await params).nickname);
-  const title = `${nickname}'s Collection Progress | objekt.my`;
-  const description = `View ${nickname}'s Cosmo collection progress, grids, and trade list.`;
-  const canonical = sectionAbsoluteUrl(
-    `/collection/${encodeURIComponent(nickname)}`,
+  const { view } = await searchParams;
+  // What the link is about, so what its preview shows: /@nick/value the
+  // value, /@nick/grids the grids, and plain /@nick both.
+  const card: EmbedCard =
+    view === "value" ? "value" : view === "progress" ? "progress" : "both";
+  const { title, description } = {
+    value: {
+      title: `${nickname}'s Collection Value | objekt.my`,
+      description: `See what ${nickname}'s Cosmo objekts are worth.`,
+    },
+    progress: {
+      title: `${nickname}'s Collection Progress | objekt.my`,
+      description: `View ${nickname}'s Cosmo collection progress and grids.`,
+    },
+    both: {
+      title: `${nickname}'s Collection | objekt.my`,
+      description: `View ${nickname}'s Cosmo collection progress, grids and value.`,
+    },
+  }[card];
+  const basePath = `/collection/${encodeURIComponent(nickname)}`;
+  const canonical = sectionAbsoluteUrl(basePath);
+  const url = sectionAbsoluteUrl(
+    card === "both" ? basePath : `${basePath}?view=${card}`,
   );
 
   // URL only — no progress/DB/Cosmo work here. The OG route fetches and caches
   // its own data on the request Discord/etc. makes for the image, not on every
   // page navigation. Same split the [member] page uses.
   const ogImage = {
-    url: sectionAbsoluteUrl(`/collection/${encodeURIComponent(nickname)}/og`),
+    url: sectionAbsoluteUrl(`${basePath}/og?card=${card}`),
     width: 1200,
     height: 630,
     type: "image/png",
@@ -40,7 +62,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      url: canonical,
+      url,
       images: [ogImage],
     },
     twitter: {

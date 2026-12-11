@@ -492,6 +492,8 @@ the value is hidden, so their Grids tab still shows.
 - The server enforces it (`value-privacy.server.ts`): others get a 403 for the
   wallet's value and for its chart.
 - Signed-out and unlinked visitors see "Yours? Hide it", which leads to linking.
+- Link previews never show a hidden value, even when its owner posts the link
+  (`collection-embed.tsx`). Discord may keep one posted before it was hidden.
 
 The choice doesn't hide anything on objekt.top, where the same objekts and
 listings are public.
@@ -511,6 +513,7 @@ listings are public.
 | `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates`, `PUT privacy` hides your own value |
 | `src/components/inventory-value/` | The page. `value-tab.tsx` → `portfolio.tsx` → `binder.tsx`, `collection-dialog.tsx` |
 | `src/app/docs/inventory-value/page.tsx` | This doc for visitors, at `/docs/inventory-value` |
+| `src/lib/collection-embed.tsx` | Link previews: `/@nick` shows value and progress, `/@nick/value` and `/@nick/grids` one each |
 | `src/lib/value-privacy.server.ts` | Who may see a value |
 | `scripts/inventory-prices.ts` | `npm run inventory:check` |
 

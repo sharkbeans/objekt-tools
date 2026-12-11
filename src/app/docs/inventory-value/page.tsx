@@ -26,8 +26,7 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical },
-  openGraph: { title, description, url: canonical },
-  twitter: { card: "summary", title, description },
+  // No openGraph here: setting it drops the site's preview image.
 };
 
 const CONTENTS = {
@@ -758,7 +757,10 @@ export default function InventoryValuePage() {
           Value tab.
         </p>
         <List>
-          <li>Others can&rsquo;t see your value or its chart.</li>
+          <li>
+            Others can&rsquo;t see your value or its chart, and neither shows in
+            link previews. Discord may keep one posted before you hid it.
+          </li>
           <li>Your grids and progress stay public.</li>
           <li>Unlinking your Cosmo account makes your value public again.</li>
           <li>Your objekts and listings on objekt.top stay public.</li>

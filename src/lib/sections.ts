@@ -64,15 +64,15 @@ const ROOT_ONLY_PREFIXES = [
 const COLLECT_FIXED_SEGMENTS = new Set(["by-wallet"]);
 
 // A collector's Value tab is /@nick/value; internally it is the overview
-// with ?view=value (VALUE_VIEW in owned-objekt-params.ts).
-const VALUE_SEGMENT = "value";
+// with ?view=value (VALUE_VIEW in owned-objekt-params.ts). /@nick opens on
+// Grids; /@nick/grids does too, but its link preview is about the grids alone.
 const VIEW_PARAM = "view";
-const VALUE_VIEW = "value";
-
-// Grids, now the default tab at /@nick, used to be /@nick/grids and
-// ?view=progress before that. Old links still open it.
-const OLD_GRIDS_SEGMENT = "grids";
-const OLD_GRIDS_VIEW = "progress";
+const VIEW_SEGMENTS: Record<string, string> = {
+  value: "value",
+  progress: "grids",
+};
+const viewSegment = (params: URLSearchParams): string | undefined =>
+  VIEW_SEGMENTS[params.get(VIEW_PARAM) ?? ""];
 
 // Hosts that served collections before they moved to the root host.
 const RETIRED_COLLECTION_SUBS = ["collect", "grid"] as const;
@@ -225,7 +225,7 @@ function withQuery(path: string, params: URLSearchParams, hash = ""): string {
 
 // Internal href (path plus any ?query#hash) → owning section and the href
 // its host serves. A collector's overview with ?view=value is their Value
-// tab, /@nick/value.
+// tab, /@nick/value, and with ?view=progress /@nick/grids.
 function toExternalHref(
   internalHref: string,
 ): { section: SectionId; href: string } | null {
@@ -235,12 +235,13 @@ function toExternalHref(
   const handle = ext.section === "collect" ? atSegment(ext.path) : null;
   if (handle !== null && !handle.includes("/")) {
     const { params, hash } = splitSuffix(suffix);
-    const view = params.get(VIEW_PARAM);
-    if (view === VALUE_VIEW || view === OLD_GRIDS_VIEW) {
+    const segment = viewSegment(params);
+    if (segment) {
       params.delete(VIEW_PARAM);
-      const path =
-        view === VALUE_VIEW ? `${ext.path}/${VALUE_SEGMENT}` : ext.path;
-      return { section: ext.section, href: withQuery(path, params, hash) };
+      return {
+        section: ext.section,
+        href: withQuery(`${ext.path}/${segment}`, params, hash),
+      };
     }
   }
   return { section: ext.section, href: `${ext.path}${suffix}` };
@@ -249,7 +250,7 @@ function toExternalHref(
 /**
  * How the root host serves a collection URL: the internal route that
  * "/@nick..." is rewritten onto, or where an old-form collection URL
- * (/collection/nick, /@nick/grids) now lives. Null for other paths.
+ * (/collection/nick, /@nick?view=value) now lives. Null for other paths.
  */
 export function rootCollectionRoute(
   path: string,
@@ -262,11 +263,10 @@ export function rootCollectionRoute(
     const params = new URLSearchParams(search);
     if (rest.length === 0) {
       // Tabs are paths here, never ?view.
-      const view = params.get(VIEW_PARAM);
-      if (view === VALUE_VIEW || view === OLD_GRIDS_VIEW) {
+      const segment = viewSegment(params);
+      if (segment) {
         params.delete(VIEW_PARAM);
-        const tab = view === VALUE_VIEW ? `/${VALUE_SEGMENT}` : "";
-        return { redirect: withQuery(`/@${nick}${tab}`, params) };
+        return { redirect: withQuery(`/@${nick}/${segment}`, params) };
       }
       // Account cards once linked to /@0x... for a wallet with no
       // nickname; the collection resolves a wallet at by-wallet.
@@ -274,12 +274,11 @@ export function rootCollectionRoute(
         return { rewrite: `/collection/by-wallet/${nick}${search}` };
       }
     }
-    if (rest.length === 1 && rest[0] === OLD_GRIDS_SEGMENT) {
-      params.delete(VIEW_PARAM);
-      return { redirect: withQuery(`/@${nick}`, params) };
-    }
-    if (rest.length === 1 && rest[0] === VALUE_SEGMENT) {
-      params.set(VIEW_PARAM, VALUE_VIEW);
+    const view = Object.keys(VIEW_SEGMENTS).find(
+      (name) => rest.length === 1 && VIEW_SEGMENTS[name] === rest[0],
+    );
+    if (view) {
+      params.set(VIEW_PARAM, view);
       return { rewrite: withQuery(`/collection/${nick}`, params) };
     }
     return { rewrite: `/collection/${handle}${search}` };
