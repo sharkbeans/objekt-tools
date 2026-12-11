@@ -457,7 +457,7 @@ export function Portfolio({
           info="Too rare to price"
         >
           <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
-            {d.unvalued.slice(0, 32).map((c) => (
+            {d.unvalued.map((c) => (
               <button
                 type="button"
                 key={c.collectionId}
@@ -467,12 +467,17 @@ export function Portfolio({
                     : shortName(c)
                 }
                 onClick={() => openCollection(c)}
-                className="rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="relative rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Thumb
                   c={c}
                   className="w-full opacity-50 grayscale transition hover:opacity-100 hover:grayscale-0"
                 />
+                {c.owned > 1 && (
+                  <span className="absolute top-1 left-1 rounded-[3px] bg-black/75 px-1 text-[10px] text-white">
+                    ×{c.owned}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -793,9 +798,9 @@ function MoverList({
 
 function GroupBars({ groups, total }: { groups: Group[]; total: number }) {
   const shown = groups.slice(0, 8);
-  const max = Math.max(...shown.map((g) => g.valueUsd), 1);
   const rest = groups.slice(8);
   const restValue = rest.reduce((s, g) => s + g.valueUsd, 0);
+  const max = Math.max(...shown.map((g) => g.valueUsd), restValue, 1);
   return (
     <ul className="space-y-2">
       {shown.map((g) => (
