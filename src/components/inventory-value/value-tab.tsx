@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { InventoryValueResponse } from "@/lib/inventory-value";
 import { CollectionDialogProvider } from "./collection-dialog";
-import { CurrencyProvider, CurrencySelect } from "./currency";
+import { CurrencyProvider } from "./currency";
 import { derive } from "./derive";
 import { Portfolio } from "./portfolio";
 import { ConceptSkeleton, Reveal } from "./skeleton";
@@ -110,10 +110,9 @@ function ValueTabContent({
 
   return (
     <div className="space-y-3">
-      {/* Outside the reveal: it's there from the first frame, so the panel
-          under it never shifts down when the value lands. */}
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <CurrencySelect />
+      {/* Outside the reveal, holding its height from the first frame, so
+          the panel under it never shifts down when the value lands. */}
+      <div className="flex min-h-9 flex-wrap items-center justify-end gap-3">
         {data && (
           <ValuedAt
             at={data.valuedAt}

@@ -178,6 +178,9 @@ services:
   #   "*/5 * * * *" → /api/cron/refresh-collection-stats (every 5 min,
   #                   self-throttled to once per 30 min; rebuilds the shared
   #                   collection-tradability sheet /api/progress/* reads)
+  #   "*/30 * * * *" → /api/cron/refresh-market-sellers (every 30 min,
+  #                   self-throttled to once per 6 h; reads objekt.top's sale
+  #                   lists and records what each copy was asking)
   # The app's Dockerfile healthcheck marks it unhealthy after ~2.5 min of
   # /api/health failures, but Docker never restarts unhealthy containers on
   # its own. This watcher does, with a 30-min cooldown so a persistent remote
@@ -225,6 +228,7 @@ services:
         */30 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/check-cosmo-login
         */2 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/sync-indexer
         */5 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-collection-stats
+        */30 * * * * wget -qO- --header="Authorization: Bearer $$CRON_SECRET" $$APP_URL/api/cron/refresh-market-sellers
         EOF
         exec crond -f -l 2
 

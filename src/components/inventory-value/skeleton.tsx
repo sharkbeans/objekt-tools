@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LoadingStatus } from "@/components/loading-status";
 import { cn } from "@/lib/utils";
+import { CurrencyMenu } from "./currency";
 import {
   ChangeRowGhost,
   ChartGhost,
   Ghost,
   HighlightGhost,
-  LegendGhost,
+  LegendKeys,
   MoverRowGhost,
   ThumbGhost,
 } from "./placeholders";
@@ -15,87 +17,14 @@ import {
 export type ConceptId = "portfolio" | "binder" | "share";
 
 /**
- * Loading states, adapted from transitions.dev: P14 (skeleton pulses, then
- * cross-fades into the content with a matching cross-blur) and P15 (a
- * shimmer band sweeping through text).
- *
- * P14 stacks both layers absolutely in a fixed-height box; a page is
- * taller than its skeleton, so here they share one grid cell instead, and
- * keyframes (not transitions) run the reveal so it plays on mount.
+ * Loading states, from transitions.dev: the skeleton's placeholder fills
+ * pulse (never the labels and borders around them), then cross-fade into
+ * the page with a matching cross-blur; a matrix dot loader and a thinking
+ * line say what's happening meanwhile. Styles: .t-skel-stack, .t-bone and
+ * .t-think in globals.css.
  */
 
-const STYLES = `
-:root {
-  --skel-pulse-dur: 1000ms;
-  --skel-pulse-min: 0.5;
-  --skel-reveal-dur: 400ms;
-  --skel-reveal-blur: 2px;
-  --skel-reveal-ease: ease-in-out;
-  --shimmer-dur: 2000ms;
-  --shimmer-band: 400%;
-}
-.t-skel { display: grid; }
-.t-skel > * { grid-area: 1 / 1; min-width: 0; }
-.t-skel-skeleton.is-pulsing > * {
-  animation: t-skel-pulse var(--skel-pulse-dur) ease-in-out infinite;
-}
-.t-skel-skeleton.is-leaving {
-  pointer-events: none;
-  animation: t-skel-out var(--skel-reveal-dur) var(--skel-reveal-ease) forwards;
-}
-.t-skel-content {
-  animation: t-skel-in var(--skel-reveal-dur) var(--skel-reveal-ease) both;
-}
-@keyframes t-skel-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: var(--skel-pulse-min); }
-}
-@keyframes t-skel-out {
-  from { opacity: 1; filter: blur(0); }
-  to { opacity: 0; filter: blur(var(--skel-reveal-blur)); }
-}
-@keyframes t-skel-in {
-  from { opacity: 0; filter: blur(var(--skel-reveal-blur)); }
-  to { opacity: 1; filter: blur(0); }
-}
-.t-shimmer { position: relative; display: inline-block; }
-.t-shimmer::before {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: linear-gradient(90deg, transparent 0%, transparent 40%,
-    var(--foreground) 50%, transparent 60%, transparent 100%);
-  background-size: var(--shimmer-band) 100%;
-  background-position: 100% 0;
-  background-repeat: no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  animation: t-shimmer var(--shimmer-dur) linear infinite;
-}
-@keyframes t-shimmer {
-  0% { background-position: 100% 0; }
-  100% { background-position: 0% 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .t-skel-skeleton.is-pulsing > *,
-  .t-shimmer::before { animation: none; }
-  .t-skel-skeleton.is-leaving { animation-duration: 1ms; }
-  .t-skel-content { animation: none; }
-}
-`;
-
-function injectStyles() {
-  if (typeof document === "undefined") return;
-  if (document.getElementById("t-skel-styles")) return;
-  const el = document.createElement("style");
-  el.id = "t-skel-styles";
-  el.textContent = STYLES;
-  document.head.appendChild(el);
-}
-
+// Keep in step with --reveal-dur in globals.css.
 const REVEAL_MS = 400;
 
 /**
@@ -111,61 +40,44 @@ export function Reveal({
   skeleton: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(ready);
 
-  useEffect(injectStyles, []);
   useEffect(() => {
     if (!ready) {
-      setLeaving(false);
       setGone(false);
       return;
     }
-    setLeaving(true);
     const timer = setTimeout(() => setGone(true), REVEAL_MS + 50);
     return () => clearTimeout(timer);
   }, [ready]);
 
   return (
-    <div className="t-skel">
+    <div className="t-skel-stack">
       {!gone && (
         <div
           aria-hidden={ready}
-          className={cn(
-            "t-skel-skeleton",
-            leaving ? "is-leaving" : "is-pulsing",
-          )}
+          className={ready ? "t-skel-stack-out" : "t-bones-pulse"}
         >
           {skeleton}
         </div>
       )}
-      {ready && <div className="t-skel-content">{children}</div>}
+      {ready && <div className="t-reveal-in">{children}</div>}
     </div>
   );
 }
 
-/** Text with a highlight band sweeping through it (P15). */
-export function Shimmer({
-  text,
-  className,
-}: {
-  text: string;
-  className?: string;
-}) {
-  useEffect(injectStyles, []);
-  return (
-    <span
-      data-text={text}
-      role="status"
-      className={cn("t-shimmer text-muted-foreground", className)}
-    >
-      {text}
-    </span>
-  );
+/** What valuing a wallet does, in order: the API's steps. */
+function valuingStates(nickname: string) {
+  return [
+    `Finding ${nickname}'s wallet…`,
+    `Reading ${nickname}'s objekts…`,
+    "Checking today's market prices…",
+    "Adding up the value…",
+  ];
 }
 
 function Bone({ className }: { className?: string }) {
-  return <div className={cn("rounded-md bg-muted", className)} />;
+  return <div className={cn("t-bone rounded-md bg-muted", className)} />;
 }
 
 /** The shape of the concept that's loading, so nothing jumps on arrival. */
@@ -177,10 +89,9 @@ export function ConceptSkeleton({
   nickname: string;
 }) {
   const status = (
-    <Shimmer
-      text={
-        nickname ? `Valuing ${nickname}'s inventory…` : "Valuing inventory…"
-      }
+    <LoadingStatus
+      states={valuingStates(nickname || "this collector")}
+      className="text-sm"
     />
   );
   if (concept === "binder") return <BinderSkeleton status={status} />;
@@ -215,31 +126,36 @@ function PortfolioSkeleton({
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               {nickname ? status : <Ghost text="sharkbeans's inventory" />}
             </p>
-            <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
-              {/* SpinningNumber's cells are 1.2em tall: match them. */}
-              <Ghost
-                text="MYR 000"
-                className="inline-block h-[1.2em] rounded-md leading-[1.2em]"
-              />
-            </p>
+            <div className="flex items-baseline gap-2">
+              <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
+                {/* SpinningNumber's cells are 1.2em tall: match them. */}
+                <Ghost
+                  text="$000,000"
+                  className="inline-block h-[1.2em] rounded-md leading-[1.2em]"
+                />
+              </p>
+              <CurrencyMenu className="text-xl font-semibold" />
+            </div>
           </div>
           <div className="min-h-[5rem] space-y-2">
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               Change in 30d
             </p>
-            <ChangeRowGhost label="Your wallet" />
-            <ChangeRowGhost label="Current collection" />
+            <ChangeRowGhost line="wallet" />
+            <ChangeRowGhost line="today" />
           </div>
           <ul className="space-y-3">
             <HighlightGhost label="Biggest price drop" />
             <HighlightGhost label="Biggest price rise" />
-            <HighlightGhost label="Priciest objekt" />
+            <HighlightGhost label="Most expensive" />
           </ul>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Bone className="h-2 rounded-full" />
+              <div className="flex h-3.5 items-center">
+                <Bone className="h-2 w-full rounded-full" />
+              </div>
               <p className="text-xs">
-                <Ghost text="MYR 000 solid · MYR 00 thin" />
+                <Ghost text="MYR 000 solid · MYR 00 thin · MYR 00 unsure" />
               </p>
             </div>
           </div>
@@ -247,7 +163,7 @@ function PortfolioSkeleton({
         <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              <LegendGhost />
+              <LegendKeys />
             </div>
             <div className="inline-flex rounded-md border border-border p-0.5">
               {["7D", "30D", "90D", "All"].map((label) => (
@@ -261,6 +177,8 @@ function PortfolioSkeleton({
             </div>
           </div>
           <ChartGhost />
+          {/* Where the chart's note goes, if it has one. */}
+          <div className="min-h-4" />
         </div>
       </section>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

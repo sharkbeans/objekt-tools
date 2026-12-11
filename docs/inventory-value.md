@@ -14,7 +14,11 @@ under `/dev/inventory-value` stay dev-only.
 
 | Path | What |
 |---|---|
-| `src/lib/inventory-value.ts` | Server side: market snapshot, wallet valuation, fair-value rules, price history, `priceCollections` |
+| `src/lib/inventory-pricing.ts` | How a price is worked out: expected prices, the blend, past days. No I/O; tests beside it |
+| `src/lib/inventory-value.ts` | Server side: market snapshot, seller counts, wallet valuation, price history, `priceCollections` |
+| `src/lib/market-sellers.ts`, `market-sellers.server.ts` | Who sells what: reads objekt.top's sale lists every few hours |
+| `src/lib/market-asks.ts`, `market-asks.server.ts` | Records what copies were asking and which likely sold |
+| `src/lib/inventory-market-api.ts` | Requests to objekt.top |
 | `src/lib/inventory-value-rate-limit.ts` | Per-minute budgets for the API below |
 | `src/app/api/inventory-value/route.ts` | `GET ?nickname=`: values a wallet |
 | `src/app/api/inventory-value/history/route.ts` | `POST {range, items}`: the wallet's value per day |
@@ -34,13 +38,23 @@ Adds `chart.js` and `react-chartjs-2`.
 Base: `https://objekt.top/api/v1` (docs at that URL, spec at `/spec.json`).
 
 - `/market`: every collection's lowest price (`minPrice`, USD) and listing
-  `count`. The headline comes from this one call.
+  `count`, which includes listings with no price.
 - `/collections`: maps our `collectionId` ("Divine02 HaYeon 306Z") to their
   slug, and gives artist, season, class and online/offline for peer groups.
-- `/collections/rarity`: copies in existence per collection.
+- `/collections/rarity`: copies in existence per collection, for scarcity.
 - `/market/{slug}/history?range=7d|30d|90d|all`: daily floor, median and
   listing count. Tracking began 2026-10-25.
-- `/market/{slug}/stats`, `/market/{slug}/listings`: the detail panel only.
+- `/lists/{slug}/export`: a seller's whole sale list as CSV. All ~550 are read
+  every 6 hours at most; see "Counting sellers".
+- `/market/{slug}/listings`: the detail panel, finding new sale lists, and
+  collections listed since the last scan (up to 50 per wallet valuation).
+- `/lists/{slug}`: whether a list is still public, for the odd doubtful one.
+- `/transfers/{address}`: a wallet's chart line, and where sold copies went.
+
+  **The list we sent objekt.top's owner had `/listings` for the detail panel
+  only, and neither `/lists` endpoint nor keeping a record of asks, so check they're fine with these before
+  production.**
+- `/market/{slug}/stats`: the detail panel only.
 - `/market/rates`: USD value of one unit of each currency, cached 1 hour. Not
   in the endpoint list we sent objekt.top's owner.
 
@@ -61,51 +75,161 @@ The `/market`, `/collections` and `/collections/rarity` snapshot is cached for
   design never stores third-party message content (plan 035), so it can't
   feed a price history.
 
-## Fair value rules
+### Likely sales
 
-The big number on the page and in the embed is the **counted value**:
+Since nobody records sales, we record what we can see of them (from
+2026-12-11; `market-asks.ts`, table `market_ask`). Each scan of the sale lists
+(see "Counting sellers") saves what every copy was asking: one row per copy
+per price, with when it appeared and ended. When an ask ends, the seller's
+transfers (`/transfers/{address}`, up to 60 sellers a scan) say whether the
+copy went to another wallet:
 
-1. **Only transferable objekts.** Non-transferable copies can't be sold, so
-   they're left out entirely. The page says how many.
-2. **3+ listings or it isn't counted.** Collections with 1–2 listings still
-   show their asking price under "Not counted", but they never go into the
-   total. One person listing the only copy for $100k can't move anyone's
-   value. (Real case: a Zero-class objekt had one priced listing, a serial #1
-   at $200,000, plus one set-only listing with no price. That added $200k to
-   a wallet holding serial #88.)
-3. **Peer ceiling.** Even with 3+ listings, a price is held to at most
-   **20×** the median floor of similar collections with 5+ listings. Similar
-   means the same artist, season, class and online/offline; if that group has
-   fewer than 3, drop online/offline, then season. About 120 of the ~8,900
-   collections with 3+ listings hit the ceiling.
-4. **Value = price × copies owned**, price being the lowest ask after the
-   ceiling.
+| `outcome` | Meaning |
+|---|---|
+| `sent` | Went to someone: **a likely sale at about that price** |
+| `spun` | Put into Cosmo's spin |
+| `removed` | Taken down, and still not sent 3 days later |
+| `repriced` | The seller changed the price; a new row follows |
+| null, ended | Not known yet: checked again after 3 days |
 
-Tiers, shown as signal bars:
+In production `/api/cron/refresh-market-sellers` keeps it going; elsewhere it
+only runs while someone values wallets. Nothing uses it for prices yet. Before
+anything does, mind that:
 
-| Tier | Listings | Counted |
+- It can't see haggling, swaps, gifts, or a seller's own second wallet. Copies
+  sent back the other way, or many to one wallet at once, hint at those;
+  transfers are public for good, so that can be worked out later.
+- Only copies with a token and a price are followed: ~44,500 of ~97,500
+  listings.
+- If `ended_at` is long after `last_seen_at`, scans had a gap and the price may
+  have changed unseen.
+
+```sql
+select slug, count(*), percentile_cont(0.5) within group (order by price_usd)
+from market_ask where outcome = 'sent' group by slug order by 2 desc;
+```
+
+Tested on 42 copies sellers really sent: all found, with the right wallet.
+
+## How a price is worked out
+
+The big number is every transferable objekt that **somebody asks a price
+for**. Non-transferable copies can't be sold, so they're left out; the page
+says how many.
+
+A copy's price blends two things (`fairPrice`):
+
+- **Its own lowest ask**, weighted 20% per seller naming a price. With 5+
+  sellers it's the price outright.
+- **Its expected price**, what similar objekts ask, for the rest.
+
+The blend is geometric (prices scale by multiples, not dollars). With under 3
+sellers the ask is first clipped to 5× the expected price. The result is never
+above the lowest ask, since nobody pays more than the cheapest copy. So a lone
+$3,000 ask on a $1.50 objekt counts as about $2.07.
+
+Objekts nobody asks a price for aren't in the total. They're shown apart,
+estimated at their expected price, except those with under 100 copies minted
+(`RARE_COPIES`), which are "too rare to estimate". Of ~2,100 such collections
+only ~310 have a price at all, and those few run from $20 to $600; they made
+up 83% of one wallet's $38.8k estimate, which is $6.8k without them.
+
+### Expected price
+
+`fitExpectedPrices` fits log prices on every priced collection: scarcity band
+(copies minted), class, season, online/offline, member and collection number,
+additively, with medians (Tukey's median polish) so wild asks can't bend it.
+A group needs 3+ priced collections to count, and all those whose only
+seller is the same person share one vote, at their median. That's checked for
+collections under 100 copies, where one person often sells a drop's every
+member: one seller alone set 4 of Cream01 302Z's 5 prices, which put YooYeon's
+at $312 instead of $60. It covers ~17,100 of ~17,400
+collections and takes ~0.2s per snapshot.
+
+What each part is for, by cross-validation on held-out collections
+(2026-12-11):
+
+- **Collection number** across members ("317Z"): predictions more than 2× off
+  went from 8% to 2% on collections with 10+ listings.
+- **Scarcity**: under 100 copies, predictions more than 5× off went from 16%
+  to 3%. Cream01 302Z has ~40 copies of most members, asking $60–620, and 755
+  of HaSeul's, asking $2. How high they really go is unclear (see the one-vote
+  rule above), but they're a world apart from $2.
+
+### Counting sellers
+
+`/market` counts listings, not sellers, and over half of all listings have no
+price. Real sellers per collection would be 14,000 `/listings` requests. But
+the whole market is ~550 people's sale lists, and `/lists/{slug}/export`
+returns a whole one (`market-sellers.ts`):
+
+1. Read every list known from last time.
+2. Add up their objekts per collection (one on two lists counts once) and
+   compare with `/market`'s counts. They match for 99.7% of collections.
+3. For collections that come up short, ask `/listings` who sells them, read
+   any list we didn't know, and repeat.
+
+From nothing that's ~730 requests and 2 MB; afterwards ~550, at most every 6
+hours, however many wallets are valued. It runs in the background 4 at a time,
+gives up after 20 failures, and is kept in Redis
+(`inventory-value:market-sellers:v1`) so restarts don't rescan. Only the very
+first scan makes a page wait, up to 20s. Checked against live `/listings`: the
+seller count was right for 150 of 150 collections.
+
+A collection missing from the scan, most likely listed since, is looked up
+where that changes the wallet's value (at most 50 per valuation). Otherwise
+it's guessed from the listing count and has no rating (`unchecked`): 0% of the
+value of all 8 wallets tried.
+
+| Tier | Sellers naming a price | Counted |
 |---|---|---|
 | Solid (`liquid`) | 5+ | yes |
 | Thin (`thin`) | 3–4 | yes |
-| Not counted (`few`) | 1–2 | no, shown as "asks $X" |
-| No price (`unpriced`) | listed, but no price set (QYOP, set-only) | no |
-| Not listed (`unlisted`) | 0 | no |
+| Unsure (`few`) | 1–2 | yes, mostly at the expected price |
+| No rating (`unchecked`) | not looked up yet | yes |
+| No price (`unpriced`) | listed, but no price set (QYOP, set-only) | no, estimated unless too rare |
+| Not listed (`unlisted`) | 0 | no, estimated unless too rare |
 
-Constants: `MIN_COUNTED_LISTINGS = 3`, `SOLID_LISTINGS = 5`,
-`PEER_CAP_MULTIPLE = 20`, `MIN_PEERS = 3`.
+### How well it does
 
-Effect on two real wallets: a large one (~41k objekts) went from $306,779 at
-raw floors to $94,289 counted ($212k was asking prices on 1–2 listings). A
-small one (~800 objekts) went from $1,838 to $1,537.
+Collections with 5+ sellers, keeping only k of them at random, against their
+real lowest ask ("typical / worst tenth" is how many times off):
 
-`/market`'s `count` includes listings without a price, so "3+ listings" can
-still mean only 1 priced listing. The peer ceiling covers that case. Getting
-the priced count needs one `/listings` call per collection, which is too many.
+| | 1 seller | 2 sellers | 3 sellers |
+|---|---|---|---|
+| Lowest ask alone | 1.33× / 2.63× | 1.14× / 1.95× | 1.00× / 1.50× |
+| The blend | 1.10× / 1.59× | 1.11× / 1.50× | 1.00× / 1.43× |
+
+Always taking the lower of the ask and the expected price scored slightly
+better still, but could never show that an objekt is really worth more than
+its group. There are no sales to test against, only other asks.
+
+### Where it's weak
+
+- **One seller can still pull a price down.** The lowest ask is an upper
+  limit, so one undercutter sets it. In late November 2026 one seller did that
+  across many collections: SeoYeon Divine01 205Z went $3 → $2 while its median
+  stayed $5, worth −$384 to a wallet holding 384.
+- **One seller listing a whole drop** across members can raise its expected
+  price, over 100 copies (under that, they get one vote).
+- A premium objekt with 1–2 sellers is undervalued until more list it.
+
+The first version (December 2026) counted collections with 3+ listings at
+their floor, capped at 20× similar ones. It failed because listings without a
+price counted, so one ask could pass as 28.
 
 ## Price history
 
-The wallet's value per day: each collection's daily floor (ceiling applied) ×
-copies owned today. A day with no record carries the last price forward;
+The wallet's value per day: each collection's price that day × copies owned
+today. A past price is **today's price, moved by how far the floor has moved
+since, as far as the sellers back it** (`pastPrice`): the ratio of the two
+floors to the power of the trust (the thinner day's sellers / 5), clipped to
+5× either way under 3 sellers. So one seller's $10 ask that became five
+sellers at $2.50 reads as $3.30 → $2.50, and an ask that only gains sellers
+doesn't move. This is an estimate: objekt.top records a day's floor, median
+and listing count, so a day's sellers are guessed (`guessPastSellers`). Their
+database also keeps a `pricedCount` per day that the API doesn't return;
+asking for it would make this much better. A day with no record carries the last price forward;
 days before a collection's first record count nothing.
 
 **Two lines, named for what they answer.** "Your wallet" (solid): what the
@@ -119,9 +243,8 @@ Each line has its own change row under the headline, with its legend swatch.
 **"Your wallet"** (`held.floorUsd`) follows the wallet's transfers. With only
 the other line, readers took a dip to mean "I sent objekts away".
 Replaying transfers: copies at the end of day D = today's copies − received
-after D + sent after D. Price rules are the same as `priceFloorUsd` (ceiling,
-carry forward, first price backfilled before a collection's first record),
-and only collections with 3+ listings today count, like the headline. The
+after D + sent after D. Price rules are the same as `priceFloorUsd` (carry
+forward, first price backfilled before a collection's first record). The
 tooltip shows objekts held that day.
 
 - **Transfers** come from objekt.top's `/transfers/{address}` (150 a page,
@@ -137,11 +260,12 @@ tooltip shows objekts held that day.
 - The share card and `og` image still use `priceFloorUsd`.
 
 "Biggest moves" stays price-only: the change in price × copies owned today, only
-for collections priced since the start of the range.
+for collections priced since the start of the range. Changes under 1% are
+exchange rates and left out.
 
 ## Currency
 
-Everything is worked out in USD (tiers and the ceiling included); only what's
+Everything is worked out in USD; only what's
 on screen is converted (`concepts/money.ts`). The picker saves to
 localStorage; `?currency=KRW` wins over it and is how the share image gets it.
 With neither, it guesses from the browser's time zone, then its language
@@ -153,7 +277,7 @@ stays in USD.
 ## UI decisions
 
 - **Page = Portfolio (concept A).** Headline value with a bar showing how much
-  comes from 5+ vs 3–4 listings; what's not counted and why; the value chart
+  comes from 5+, 3–4 and 1–2 sellers; what's not counted and why; the value chart
   ("Your wallet" vs "Today's transferable objekts", 7D/30D/90D/All); info cards (objekts counted,
   duplicates' value, top-10 share, not counted); most valuable; biggest moves;
   value by member and season; a "Not counted" panel.
@@ -175,9 +299,9 @@ stays in USD.
 ## Known issues / open questions
 
 - **The chart only covers the top 300 collections by value** (one history
-  request each). On big wallets the line ends well below the headline (e.g.
-  ~$60k vs $94k). Options: label it, or ask objekt.top for a bulk history
-  endpoint.
+  request each), so on big wallets the line ends well below the headline. A
+  line under it says so ("Top 300 collections only, 64% of the total"); a bulk
+  history endpoint from objekt.top would fix it.
 - **Duplicates at the floor.** A wallet with 207 copies at a $4.50 floor
   across 4 listings is counted at $932. The market couldn't absorb that many
   at that price; on the large wallet, duplicates were $79.6k of $94k. A

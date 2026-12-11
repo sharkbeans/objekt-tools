@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -539,6 +540,43 @@ export const discordPasteSeen = pgTable(
       t.kind,
       t.hash,
     ),
+  ],
+);
+
+// What each copy on objekt.top was asking, and for how long: one row per copy
+// per price. Nothing else keeps this, and with what became of the copy it's
+// the only evidence of what objekts sell for. See src/lib/market-asks.ts.
+export const marketAsk = pgTable(
+  "market_ask",
+  {
+    id: serial("id").primaryKey(),
+    tokenId: text("token_id").notNull(),
+    /** objekt.top's slug for the collection. */
+    slug: text("slug").notNull(),
+    /** The seller's wallet, lowercase. */
+    seller: text("seller").notNull(),
+    price: doublePrecision("price").notNull(),
+    currency: text("currency").notNull(),
+    /** At the rate when first seen; null if the currency has none. */
+    priceUsd: doublePrecision("price_usd"),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+    /** The scan that found it gone or repriced; null while it's up. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** The scan before that, which still had it. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** Null once ended means not known yet. "sent" is a likely sale. */
+    outcome: text("outcome").$type<"repriced" | "sent" | "spun" | "removed">(),
+    sentTo: text("sent_to"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("market_ask_open_unique")
+      .on(t.seller, t.tokenId)
+      .where(sql`${t.endedAt} is null`),
+    index("market_ask_unsettled_idx")
+      .on(t.endedAt)
+      .where(sql`${t.outcome} is null`),
+    index("market_ask_slug_idx").on(t.slug, t.sentAt),
   ],
 );
 

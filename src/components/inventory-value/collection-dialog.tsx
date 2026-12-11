@@ -21,7 +21,7 @@ import type {
 } from "@/lib/inventory-value";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
-import { CONFIDENCE, SLOT } from "./derive";
+import { CONFIDENCE, SLOT, tierHint } from "./derive";
 import { ConfidenceBars, shortName, ValueLine } from "./shared";
 
 /**
@@ -152,11 +152,11 @@ function CollectionDetail({
     ) : !detail ? (
       part === "summary" ? (
         <div className="space-y-3">
-          <div className="h-16 animate-pulse rounded-md bg-muted/50" />
-          <div className="h-40 animate-pulse rounded-md bg-muted/50" />
+          <div className="h-16 t-bone-pulse rounded-md bg-muted/50" />
+          <div className="h-40 t-bone-pulse rounded-md bg-muted/50" />
         </div>
       ) : (
-        <div className="h-72 animate-pulse rounded-lg bg-muted/50" />
+        <div className="h-72 t-bone-pulse rounded-lg bg-muted/50" />
       )
     ) : (
       <Market c={c} detail={detail} nickname={nickname} part={part} />
@@ -176,9 +176,10 @@ function CollectionDetail({
               alt={shortName(c)}
               className="aspect-[5.5/8.5] w-28 shrink-0 rounded-[6px] object-cover sm:w-36"
               style={{
-                boxShadow: c.counted
-                  ? `0 0 0 2px ${CONFIDENCE[c.tier].color}`
-                  : undefined,
+                boxShadow:
+                  c.counted && c.tier !== "unchecked"
+                    ? `0 0 0 2px ${CONFIDENCE[c.tier].color}`
+                    : undefined,
               }}
             />
             <div className="min-w-0 flex-1 space-y-3">
@@ -192,7 +193,7 @@ function CollectionDetail({
                 </DialogDescription>
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   <ConfidenceBars tier={c.tier} withLabel />
-                  {CONFIDENCE[c.tier].hint}
+                  {tierHint(c)}
                 </p>
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
@@ -201,16 +202,30 @@ function CollectionDetail({
                   v={
                     c.counted
                       ? usd(c.valueUsd)
-                      : c.naiveValueUsd !== null
-                        ? `asks ${usd(c.naiveValueUsd)}`
-                        : "—"
+                      : c.estimateUsd !== null
+                        ? `~${usd(c.estimateUsd)}`
+                        : c.naiveValueUsd !== null
+                          ? `asks ${usd(c.naiveValueUsd)}`
+                          : "—"
                   }
                   strong
                 />
                 <Fact
                   k="Price each"
-                  v={usd(c.priceUsd)}
-                  sub={c.capped ? `held from ${usd(c.floorUsd)}` : undefined}
+                  v={
+                    c.estimateUsd !== null
+                      ? `~${usd(c.expectedUsd)}`
+                      : usd(c.priceUsd)
+                  }
+                  sub={
+                    c.adjusted
+                      ? `lowest ask ${usd(c.floorUsd)}`
+                      : c.estimateUsd !== null
+                        ? "estimate"
+                        : c.tooRare
+                          ? "too rare to estimate"
+                          : undefined
+                  }
                 />
                 <Fact
                   k="You own"
@@ -220,13 +235,6 @@ function CollectionDetail({
               </dl>
             </div>
           </div>
-
-          {c.capped && c.capUsd !== null && (
-            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              The cheapest listing asks {usd(c.floorUsd)}, more than 20× what
-              similar objekts sell for, so it's counted at {usd(c.capUsd)}.
-            </p>
-          )}
 
           {/* Serials */}
           {serials.length > 0 && (
@@ -409,13 +417,13 @@ function Market({
           }
           head={["If you list at", "Cheaper ahead"]}
           rows={book.rows.map((r) => [usd(r.price), r.ahead.toLocaleString()])}
-          empty="Nobody else is selling: you'd set the price."
+          empty="Nobody else is selling"
           action={
             <BookButton href={profileUrl(c, nickname)} variant="outline">
               Sell on objekt.top
             </BookButton>
           }
-          footer={`You own ${c.owned} ${c.owned === 1 ? "copy" : "copies"}. Nobody posts prices to buy, only lists of what they want.`}
+          footer={null}
         />
       </div>
       {listings.length > 0 && (
@@ -424,7 +432,7 @@ function Market({
             Each listing
             <span className="font-normal text-muted-foreground">
               {" "}
-              cheapest {listings.length}, with serial and seller
+              cheapest {listings.length}
             </span>
           </summary>
           <table className="w-full text-sm">

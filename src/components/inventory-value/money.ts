@@ -104,10 +104,17 @@ export type Money = {
   code: CurrencyCode;
   /** A USD amount, converted and formatted. */
   format: (usd: number | null | undefined) => string;
+  /** Like format, with cents up to 100: for a price that gets multiplied. */
+  each: (usd: number | null | undefined) => string;
   /** Like format, shortened (₫2.4M) where space is tight. */
   short: (usd: number | null | undefined) => string;
   /** An amount already in `code`, e.g. a seller's own asking price. */
   native: (amount: number) => string;
+  /**
+   * Like format, with the local symbol ($155, RM 155) instead of the code:
+   * for a figure with its code beside it, where "$" alone is unambiguous.
+   */
+  symbol: (usd: number | null | undefined) => string;
 };
 
 export function money(chosen: CurrencyCode, rates: UsdRates | null): Money {
@@ -121,8 +128,8 @@ export function money(chosen: CurrencyCode, rates: UsdRates | null): Money {
     }).resolvedOptions().maximumFractionDigits ?? 2;
 
   // Cents only matter on small amounts.
-  const native = (amount: number) => {
-    const d = Math.abs(amount) < 10 ? digits : 0;
+  const native = (amount: number, centsUnder = 10) => {
+    const d = Math.abs(amount) < centsUnder ? digits : 0;
     return amount.toLocaleString("en-US", {
       style: "currency",
       currency: code,
@@ -132,6 +139,8 @@ export function money(chosen: CurrencyCode, rates: UsdRates | null): Money {
   };
   const format = (usd: number | null | undefined) =>
     usd === null || usd === undefined ? "—" : native(usd / usdPerUnit);
+  const each = (usd: number | null | undefined) =>
+    usd === null || usd === undefined ? "—" : native(usd / usdPerUnit, 100);
   const short = (usd: number | null | undefined) => {
     if (usd === null || usd === undefined) return "—";
     const amount = usd / usdPerUnit;
@@ -145,7 +154,19 @@ export function money(chosen: CurrencyCode, rates: UsdRates | null): Money {
           maximumFractionDigits: 2,
         });
   };
-  return { code, format, short, native };
+  const symbol = (usd: number | null | undefined) => {
+    if (usd === null || usd === undefined) return "—";
+    const amount = usd / usdPerUnit;
+    const d = Math.abs(amount) < 10 ? digits : 0;
+    return amount.toLocaleString("en-US", {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+    });
+  };
+  return { code, format, each, short, native, symbol };
 }
 
 /** The share card's headline size: long totals (KRW, VND) have to fit. */

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { describeError } from "@/lib/indexer-fallback";
-import { getUsdRates } from "@/lib/inventory-value";
+import { getUsdRates } from "@/lib/inventory-market-api";
 
 export const dynamic = "force-dynamic";
 

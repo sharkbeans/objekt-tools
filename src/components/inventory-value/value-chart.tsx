@@ -21,6 +21,7 @@ import type {
   ValuedCollection,
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
+import { hasAsk, PRICED_TIERS } from "./derive";
 
 ChartJS.register(
   BarElement,
@@ -39,11 +40,13 @@ export const SERIES: Record<PricedTier, string> = {
   liquid: "#338ced",
   thin: "#e76624",
   few: "#00a888",
+  unchecked: "#9c9c9c",
 };
 const TIER_LABEL: Record<PricedTier, string> = {
   liquid: "Liquid",
   thin: "Thin",
-  few: "Few (not counted)",
+  few: "Few sellers",
+  unchecked: "Sellers not checked",
 };
 const TEXT_PRIMARY = "#efefef";
 const TEXT_SECONDARY = "#9c9c9c";
@@ -261,7 +264,7 @@ function History({ collections }: { collections: ValuedCollection[] }) {
   const [mode, setMode] = useState<"lines" | "tiers">("lines");
   const [basis, setBasis] = useState<"floorUsd" | "medianUsd">("floorUsd");
   const [tiers, setTiers] = useState<Set<PricedTier>>(
-    () => new Set<PricedTier>(["liquid", "thin", "few"]),
+    () => new Set<PricedTier>(PRICED_TIERS),
   );
   const [data, setData] = useState<WalletHistoryResponse | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -274,8 +277,7 @@ function History({ collections }: { collections: ValuedCollection[] }) {
     () =>
       collections
         .flatMap((c) =>
-          c.slug &&
-          (c.tier === "liquid" || c.tier === "thin" || c.tier === "few")
+          hasAsk(c)
             ? [
                 {
                   slug: c.slug,
@@ -343,9 +345,7 @@ function History({ collections }: { collections: ValuedCollection[] }) {
     };
   }, [items.length, loadedFor, requestKey, load]);
 
-  const shownTiers = (["liquid", "thin", "few"] as const).filter((t) =>
-    tiers.has(t),
-  );
+  const shownTiers = PRICED_TIERS.filter((t) => tiers.has(t));
   const basisLabel = basis === "floorUsd" ? "floor" : "median";
 
   const valueAxis = {
@@ -505,7 +505,7 @@ function History({ collections }: { collections: ValuedCollection[] }) {
         />
         {mode === "tiers" && (
           <div className="flex items-center gap-2">
-            {(["liquid", "thin", "few"] as const).map((tier) => (
+            {PRICED_TIERS.map((tier) => (
               <label key={tier} className="flex items-center gap-1">
                 <input
                   type="checkbox"

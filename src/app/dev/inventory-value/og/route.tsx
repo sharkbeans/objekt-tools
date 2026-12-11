@@ -8,6 +8,7 @@ import {
   type Derived,
   DOWN,
   derive,
+  hasAsk,
   OTHER,
   SLOT,
   UP,
@@ -22,11 +23,10 @@ import {
   resolveNickname,
   validateNickname,
 } from "@/lib/cosmo/resolve-nickname";
+import { getUsdRates } from "@/lib/inventory-market-api";
 import {
-  getUsdRates,
   getWalletHistory,
   type InventoryValueResponse,
-  type PricedTier,
   type ValuedCollection,
   type ValueTier,
   valueWallet,
@@ -78,11 +78,7 @@ async function loadPrices(
   data: InventoryValueResponse,
 ): Promise<number[] | null> {
   const items = data.collections
-    .filter(
-      (c): c is ValuedCollection & { slug: string; tier: PricedTier } =>
-        c.slug !== null &&
-        (c.tier === "liquid" || c.tier === "thin" || c.tier === "few"),
-    )
+    .filter(hasAsk)
     .slice(0, HISTORY_ITEMS)
     .map((c) => ({ slug: c.slug, owned: c.owned, tier: c.tier }));
   if (items.length === 0) return null;
@@ -498,6 +494,7 @@ function ChangeBadge({ value }: { value: number | null }) {
 }
 
 function Bars({ tier }: { tier: ValueTier }) {
+  if (tier === "unchecked") return null;
   const { bars } = CONFIDENCE[tier];
   return (
     <div

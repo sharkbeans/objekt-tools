@@ -1,10 +1,27 @@
-// Dev-only: price a wallet against objekt.top's public market API, to judge
-// whether its listings are good enough for an "inventory value" figure.
-// Not used by any production page. See /dev/inventory-value.
+// Prices a wallet against objekt.top's public market API. How a price is
+// worked out is in inventory-pricing.ts; the reasoning, in
+// docs/inventory-value.md.
 //
 // objekt.top's market is the asking prices in users' "Discoverable" Sale
 // lists. There are no sale prices anywhere: payment happens off-chain.
 
+import {
+  getJson,
+  getListings,
+  type MarketEntry,
+  type SellerCheck,
+} from "@/lib/inventory-market-api";
+import {
+  fairPrice,
+  fitExpectedPrices,
+  guessPastSellers,
+  guessSellers,
+  type PricingCollection,
+  pastPrice,
+  RARE_COPIES,
+  trustFor,
+} from "@/lib/inventory-pricing";
+import { getMarketSellers, sellersReadAt } from "@/lib/market-sellers.server";
 import { getOwnedObjektChunk } from "@/lib/owned-objekt-list";
 import {
   OWNED_COPY_SERIAL_ESTIMATED,
@@ -12,117 +29,52 @@ import {
   type OwnedCollectionInfo,
 } from "@/lib/owned-objekt-params";
 
-const API = "https://objekt.top/api/v1";
-const USER_AGENT = "objekt.my (+https://objekt.my; inventory value)";
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 
-// Fair value rules. One seller must not be able to set everyone's value:
-/** Fewer listings than this and the price isn't counted in the total. */
-export const MIN_COUNTED_LISTINGS = 3;
-/** This many listings or more is a "solid" price. */
-const SOLID_LISTINGS = 5;
-/**
- * A counted price can't be more than this many times the median price of
- * its peers (same artist, season, class, online/offline) with solid prices.
- */
-export const PEER_CAP_MULTIPLE = 20;
-/** Peers needed before their median is trusted as a reference. */
-const MIN_PEERS = 3;
+/** Sellers naming a price for each tier; see ValueTier. */
+const SOLID_SELLERS = 5;
+const THIN_SELLERS = 3;
 
-type MarketEntry = {
-  slug: string;
-  count: number;
-  minPrice: number | null;
-  hasQyop: boolean;
-  listedAt: number;
-};
-
+// Sellers come from reading the market's sale lists every few hours (see
+// market-sellers.ts). A collection that isn't in there, most likely listed
+// since, is looked up at a request each, so only where sellers change a price
+// most: asks well above what's expected, biggest difference first.
+const CHECK_ABOVE = 1.1;
+/** Not worth a request under this much of a wallet's value. */
+const CHECK_MIN_STAKE_USD = 0.5;
+/** Requests one valuation may spend on it. */
+const CHECK_BUDGET = 50;
+const CHECK_CONCURRENCY = 6;
+/** An unchecked ask this far above what's expected is taken as one seller's. */
+const UNCHECKED_DOUBT = 2;
+/** A check outlives the market snapshot while its /market entry is the same. */
+const CHECK_TTL_MS = 12 * 60 * 60 * 1000;
+const CHECK_CACHE_MAX = 10_000;
 type Snapshot = {
   fetchedAt: number;
   market: Map<string, MarketEntry>;
   slugByCollectionId: Map<string, string>;
   copiesBySlug: Map<string, number>;
-  /** Highest price a collection is counted at, from its peers' prices. */
-  capBySlug: Map<string, number>;
+  /** Who names a price, for the collections that's known of. */
+  sellersBySlug: ReadonlyMap<string, SellerCheck>;
+  /** When those were read; see sellersReadAt. */
+  sellersAt: number;
+  /** What each collection should ask, judging by the others. */
+  expectedBySlug: Map<string, number>;
 };
 
-type CollectionMeta = {
-  slug: string;
-  collectionId: string;
-  artist: string;
-  season: string;
-  class: string;
-  onOffline: string;
-};
-
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-};
-
-/**
- * Each collection's price ceiling: PEER_CAP_MULTIPLE × the median floor of
- * its closest peer group that has MIN_PEERS solid prices. Groups go from
- * narrow to wide: artist+season+class+online/offline, then without
- * online/offline, then artist+class only.
- */
-function buildCaps(
-  collections: CollectionMeta[],
-  market: Map<string, MarketEntry>,
-): Map<string, number> {
-  const keys = (c: CollectionMeta) => [
-    `${c.artist}|${c.season}|${c.class}|${c.onOffline}`,
-    `${c.artist}|${c.season}|${c.class}`,
-    `${c.artist}|${c.class}`,
-  ];
-  const groups = new Map<string, number[]>();
-  for (const c of collections) {
-    const entry = market.get(c.slug);
-    if (!entry || entry.minPrice === null || entry.count < SOLID_LISTINGS) {
-      continue;
-    }
-    for (const key of keys(c)) {
-      const list = groups.get(key);
-      if (list) list.push(entry.minPrice);
-      else groups.set(key, [entry.minPrice]);
-    }
-  }
-  const medians = new Map<string, number>();
-  for (const [key, list] of groups) {
-    if (list.length >= MIN_PEERS) medians.set(key, median(list));
-  }
-  const caps = new Map<string, number>();
-  for (const c of collections) {
-    for (const key of keys(c)) {
-      const peer = medians.get(key);
-      if (peer !== undefined) {
-        caps.set(c.slug, peer * PEER_CAP_MULTIPLE);
-        break;
-      }
-    }
-  }
-  return caps;
-}
+type CollectionMeta = PricingCollection & { collectionId: string };
 
 let snapshot: Snapshot | null = null;
 let inflight: Promise<Snapshot> | null = null;
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(60_000),
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`objekt.top ${path} answered ${response.status}`);
-  }
-  return (await response.json()) as T;
-}
-
 /** One shared snapshot of /market, /collections and /collections/rarity. */
 async function getSnapshot(): Promise<Snapshot> {
-  if (snapshot && Date.now() - snapshot.fetchedAt < SNAPSHOT_TTL_MS) {
+  if (
+    snapshot &&
+    Date.now() - snapshot.fetchedAt < SNAPSHOT_TTL_MS &&
+    snapshot.sellersAt === sellersReadAt()
+  ) {
     return snapshot;
   }
   inflight ??= (async () => {
@@ -134,16 +86,37 @@ async function getSnapshot(): Promise<Snapshot> {
         ),
         getJson<{ slug: string; count: number }[]>("/collections/rarity"),
       ]);
+      const copiesBySlug = new Map(rarity.map((r) => [r.slug, r.count]));
+      const sellersBySlug = await getMarketSellers(market);
+      const sellersAt = sellersReadAt();
+      // Rare drops have few other asks to judge by, so the fit needs to know
+      // when several are the same person's.
+      const soleSellers = new Map<string, string>();
+      for (const [slug, { sole }] of sellersBySlug) {
+        if (sole && (copiesBySlug.get(slug) ?? RARE_COPIES) < RARE_COPIES) {
+          soleSellers.set(slug, sole);
+        }
+      }
       snapshot = {
         fetchedAt: Date.now(),
         market: new Map(market.map((entry) => [entry.slug, entry])),
         slugByCollectionId: new Map(
           collections.collections.map((c) => [c.collectionId, c.slug]),
         ),
-        copiesBySlug: new Map(rarity.map((r) => [r.slug, r.count])),
-        capBySlug: new Map(),
+        copiesBySlug,
+        sellersBySlug,
+        sellersAt,
+        expectedBySlug: fitExpectedPrices(
+          collections.collections,
+          new Map(
+            market.flatMap((entry) =>
+              entry.minPrice === null ? [] : [[entry.slug, entry.minPrice]],
+            ),
+          ),
+          copiesBySlug,
+          soleSellers,
+        ),
       };
-      snapshot.capBySlug = buildCaps(collections.collections, snapshot.market);
       return snapshot;
     } finally {
       inflight = null;
@@ -153,14 +126,14 @@ async function getSnapshot(): Promise<Snapshot> {
 }
 
 /**
- * A first, deliberately crude tier from what /market alone tells us. The
- * listing count there includes unpriced (QYOP / set-only) listings, so
- * "liquid" here still needs checking against the per-collection details.
+ * How many sellers name a price, so how sure the price is. The last two have
+ * no ask, so at most an estimate.
  */
 export type ValueTier =
-  | "liquid" // 5+ listings, priced floor: counted
-  | "thin" // 3-4 listings, priced floor: counted
-  | "few" // 1-2 listings: shown, never counted in the total
+  | "liquid" // 5+ sellers: the lowest ask as it is
+  | "thin" // 3-4 sellers: mostly the lowest ask
+  | "few" // 1-2 sellers: mostly what similar objekts ask
+  | "unchecked" // has an ask, but its sellers weren't looked up
   | "unpriced" // listed, but only QYOP / no price
   | "unlisted"; // nobody is selling it
 
@@ -171,21 +144,33 @@ export type ValuedCollection = OwnedCollectionInfo & {
   serials: { serial: number; estimated: boolean }[];
   copiesInExistence: number | null;
   listings: number;
+  /** Sellers naming a price; a guess from `listings` unless checked. */
+  sellers: number;
+  sellersChecked: boolean;
   floorUsd: number | null;
   hasQyop: boolean;
   tier: ValueTier;
-  /** Ceiling from peers' prices; null when there are too few peers. */
-  capUsd: number | null;
-  /** The floor, held down to the ceiling. Null when there is no floor. */
+  /** What similar objekts ask; null when there are too few of them. */
+  expectedUsd: number | null;
+  /** 0-1: how much of the price is its own lowest ask, the rest expected. */
+  trust: number;
+  /** What a copy is counted at. Null when nobody asks a price. */
   priceUsd: number | null;
-  /** True when the ceiling cut the floor. */
-  capped: boolean;
-  /** Counted in the total: a price from MIN_COUNTED_LISTINGS+ listings. */
+  /** True when the price is well under the lowest ask. */
+  adjusted: boolean;
+  /** Counted in the total: somebody asks a price. */
   counted: boolean;
   /** price × owned copies when counted, otherwise null. */
   valueUsd: number | null;
-  /** Raw floor × owned copies, counted or not; null when there is no floor. */
+  /** Raw floor × owned copies; null when there is no floor. */
   naiveValueUsd: number | null;
+  /**
+   * With no price asked: the expected price × owned copies, shown apart
+   * from the total. Null when counted, too rare, or with nothing to go by.
+   */
+  estimateUsd: number | null;
+  /** No price asked, and too few copies exist to estimate one. */
+  tooRare: boolean;
 };
 
 export type InventoryValueResponse = {
@@ -200,63 +185,207 @@ export type InventoryValueResponse = {
     /** Non-transferable objekts left out entirely. */
     excludedUntransferable: number;
     collections: number;
-    /** The headline: counted collections only, at capped prices. */
+    /** The headline: every objekt somebody asks a price for. */
     valueUsd: number;
-    /** Asking prices of objekts with too few listings, left out. */
-    notCountedUsd: number;
-    /** Every floor × copies, nothing left out or capped (for comparison). */
+    /** The ones nobody does, at what similar objekts ask. Not in valueUsd. */
+    estimatedUsd: number;
+    /** Every floor × copies, as asked (for comparison). */
     naiveValueUsd: number;
-    /** Collections whose price the peer ceiling cut. */
-    capped: number;
-    /** Counted tiers: value at capped prices. "few": asking prices. */
     byTier: Record<ValueTier, { collections: number; valueUsd: number }>;
   };
   collections: ValuedCollection[];
 };
 
-function tierFor(entry: MarketEntry | undefined): ValueTier {
+function tierFor(
+  entry: MarketEntry | undefined,
+  { sellers, checked }: SellerCount,
+): ValueTier {
   if (!entry || entry.count === 0) return "unlisted";
   if (entry.minPrice === null) return "unpriced";
-  if (entry.count < MIN_COUNTED_LISTINGS) return "few";
-  if (entry.count < SOLID_LISTINGS) return "thin";
-  return "liquid";
+  if (!checked) return "unchecked";
+  if (sellers >= SOLID_SELLERS) return "liquid";
+  if (sellers >= THIN_SELLERS) return "thin";
+  return "few";
+}
+
+type SellerCount = { sellers: number; checked: boolean };
+const sellerChecks = new Map<
+  string,
+  { at: number; fingerprint: string; promise: Promise<SellerCheck> }
+>();
+
+/** Changes whenever a collection's listings likely did. */
+const fingerprint = (entry: MarketEntry) =>
+  // Two digits: an ask in won drifts a little in dollars every day.
+  `${entry.count}|${entry.listedAt}|${entry.minPrice?.toPrecision(2)}`;
+
+function cachedSellers(entry: MarketEntry): Promise<SellerCheck> | null {
+  const hit = sellerChecks.get(entry.slug);
+  return hit &&
+    Date.now() - hit.at < CHECK_TTL_MS &&
+    hit.fingerprint === fingerprint(entry)
+    ? hit.promise
+    : null;
+}
+
+/** Who names a price for a collection. One request. */
+function checkSellers(entry: MarketEntry): Promise<SellerCheck> {
+  const cached = cachedSellers(entry);
+  if (cached) return cached;
+  const check = {
+    at: Date.now(),
+    fingerprint: fingerprint(entry),
+    promise: (async () => {
+      // Priced listings sort first, so 100 is plenty to count 5 sellers.
+      const listings = await getListings(entry.slug);
+      const ids = new Set(
+        listings.filter((l) => l.priced).map((l) => l.seller),
+      );
+      const [first] = ids;
+      return { sellers: ids.size, sole: ids.size === 1 ? first || null : null };
+    })(),
+  };
+  sellerChecks.delete(entry.slug);
+  sellerChecks.set(entry.slug, check);
+  while (sellerChecks.size > CHECK_CACHE_MAX) {
+    const oldest = sellerChecks.keys().next().value;
+    if (oldest === undefined) break;
+    sellerChecks.delete(oldest);
+  }
+  // A failed check isn't cached: the next valuation tries again.
+  check.promise.catch(() => {
+    if (sellerChecks.get(entry.slug) === check) {
+      sellerChecks.delete(entry.slug);
+    }
+  });
+  return check.promise;
 }
 
 /**
- * Valued wallets by address, so a refresh doesn't walk the wallet again
- * (78k objekts take ~5s). In memory like the market snapshot: dev only.
+ * How many sellers name a price for each collection, from the market's sale
+ * lists. For any not in there, it's checked where that changes the wallet's
+ * value most, within `budget` requests, and otherwise guessed from the
+ * listing count. A far-off ask that isn't checked is taken as one seller's,
+ * so a bad price can't get through that way.
  */
+async function countSellers(
+  snap: Snapshot,
+  items: readonly { slug: string; owned: number }[],
+  budget = CHECK_BUDGET,
+): Promise<Map<string, SellerCount>> {
+  const result = new Map<string, SellerCount>();
+  const wanted: { entry: MarketEntry; stake: number }[] = [];
+  const known: Promise<void>[] = [];
+  for (const { slug, owned } of items) {
+    const entry = snap.market.get(slug);
+    if (!entry || entry.minPrice === null) {
+      result.set(slug, { sellers: 0, checked: false });
+      continue;
+    }
+    const scanned = snap.sellersBySlug.get(slug);
+    if (scanned && scanned.sellers > 0) {
+      result.set(slug, { sellers: scanned.sellers, checked: true });
+      continue;
+    }
+    const floor = entry.minPrice;
+    const expected = snap.expectedBySlug.get(slug);
+    const doubtful = floor > (expected ?? 0) * UNCHECKED_DOUBT;
+    result.set(slug, {
+      sellers: doubtful ? 1 : guessSellers(entry.count),
+      checked: false,
+    });
+    const cached = cachedSellers(entry);
+    if (cached) {
+      known.push(
+        cached.then(
+          ({ sellers }) => {
+            result.set(slug, { sellers, checked: true });
+          },
+          () => {},
+        ),
+      );
+      continue;
+    }
+    // At or under the expected price, the lowest ask stands whoever asks it.
+    if (expected !== undefined && floor <= expected * CHECK_ABOVE) continue;
+    const low = fairPrice({ floor, sellers: 1, expected }) ?? 0;
+    const stake = (floor - low) * owned;
+    if (stake >= CHECK_MIN_STAKE_USD) wanted.push({ entry, stake });
+  }
+  const queue = wanted.sort((a, b) => b.stake - a.stake).slice(0, budget);
+  let next = 0;
+  await Promise.all([
+    ...known,
+    ...Array.from({ length: Math.min(CHECK_CONCURRENCY, queue.length) }, () =>
+      (async () => {
+        while (next < queue.length) {
+          const { entry } = queue[next++];
+          try {
+            const { sellers } = await checkSellers(entry);
+            result.set(entry.slug, { sellers, checked: true });
+          } catch {
+            // Keep the guess.
+          }
+        }
+      })(),
+    ),
+  ]);
+  return result;
+}
+
+/** A collection's price per copy today; null when nobody asks one. */
+function priceNow(
+  snap: Snapshot,
+  slug: string,
+  sellers: number,
+): number | null {
+  const floor = snap.market.get(slug)?.minPrice ?? null;
+  if (floor === null) return null;
+  return fairPrice({ floor, sellers, expected: snap.expectedBySlug.get(slug) });
+}
+
 /**
- * The counted price (USD) of each collection, by collectionId ("Divine02
- * HaYeon 306Z"), under the same fair-value rules as a wallet: 3+ listings
- * and the peer ceiling. A collection that wouldn't be counted is left out.
+ * The price (USD) of each collection, by collectionId ("Divine02 HaYeon
+ * 306Z"), worked out as for a wallet. One nobody asks a price for is left
+ * out.
  */
 export async function priceCollections(
   collectionIds: readonly string[],
 ): Promise<Map<string, number>> {
   const snap = await getSnapshot();
+  const slugs = new Map(
+    collectionIds.flatMap((id) => {
+      const slug = snap.slugByCollectionId.get(id);
+      return slug ? [[id, slug] as const] : [];
+    }),
+  );
+  const sellers = await countSellers(
+    snap,
+    [...slugs.values()].map((slug) => ({ slug, owned: 1 })),
+  );
   const prices = new Map<string, number>();
-  for (const id of collectionIds) {
-    const slug = snap.slugByCollectionId.get(id);
-    const entry = slug ? snap.market.get(slug) : undefined;
-    const tier = tierFor(entry);
-    if (!slug || entry?.minPrice == null) continue;
-    if (tier !== "liquid" && tier !== "thin") continue;
-    const cap = snap.capBySlug.get(slug);
-    prices.set(
-      id,
-      cap === undefined ? entry.minPrice : Math.min(entry.minPrice, cap),
-    );
+  for (const [id, slug] of slugs) {
+    const price = priceNow(snap, slug, sellers.get(slug)?.sellers ?? 0);
+    if (price !== null) prices.set(id, price);
   }
   return prices;
 }
 
+/**
+ * Valued wallets by address, so a refresh doesn't walk the wallet again
+ * (78k objekts take ~5s). In memory like the market snapshot.
+ */
 const WALLET_TTL_MS = 10 * 60 * 1000;
 /** Big wallets are several MB each, so keep only the latest few. */
 const WALLET_CACHE_MAX = 20;
 const walletCache = new Map<
   string,
-  { valuedAt: number; promise: Promise<InventoryValueResponse> }
+  {
+    valuedAt: number;
+    /** The sellers it was valued with: newer ones make it out of date. */
+    sellersAt: number;
+    promise: Promise<InventoryValueResponse>;
+  }
 >();
 
 /**
@@ -270,7 +399,12 @@ export async function valueWallet(
 ): Promise<InventoryValueResponse> {
   const key = address.toLowerCase();
   const hit = walletCache.get(key);
-  if (!fresh && hit && Date.now() - hit.valuedAt < WALLET_TTL_MS) {
+  if (
+    !fresh &&
+    hit &&
+    Date.now() - hit.valuedAt < WALLET_TTL_MS &&
+    hit.sellersAt === sellersReadAt()
+  ) {
     // Re-insert so the Map's order stays least recently used first.
     walletCache.delete(key);
     walletCache.set(key, hit);
@@ -278,6 +412,7 @@ export async function valueWallet(
   }
   const entry = {
     valuedAt: Date.now(),
+    sellersAt: sellersReadAt(),
     promise: computeWallet(nickname, address),
   };
   walletCache.delete(key);
@@ -322,15 +457,20 @@ async function computeWallet(
           serials: [],
           copiesInExistence: null,
           listings: 0,
+          sellers: 0,
+          sellersChecked: false,
           floorUsd: null,
           hasQyop: false,
           tier: "unlisted",
-          capUsd: null,
+          expectedUsd: null,
+          trust: 0,
           priceUsd: null,
-          capped: false,
+          adjusted: false,
           counted: false,
           valueUsd: null,
           naiveValueUsd: null,
+          estimateUsd: null,
+          tooRare: false,
         };
         byCollection.set(info.collectionId, row);
       }
@@ -345,20 +485,27 @@ async function computeWallet(
   } while (cursor !== null);
 
   const snap = await snapshotPromise;
+  for (const row of byCollection.values()) {
+    row.slug = snap.slugByCollectionId.get(row.collectionId) ?? null;
+  }
+  const sellerCounts = await countSellers(
+    snap,
+    [...byCollection.values()].flatMap(({ slug, owned }) =>
+      slug ? [{ slug, owned }] : [],
+    ),
+  );
   const byTier = Object.fromEntries(
-    (["liquid", "thin", "few", "unpriced", "unlisted"] as const).map((tier) => [
+    ([...PRICED_TIERS, "unpriced", "unlisted"] as const).map((tier) => [
       tier,
       { collections: 0, valueUsd: 0 },
     ]),
   ) as InventoryValueResponse["totals"]["byTier"];
   let naiveValueUsd = 0;
   let valueUsd = 0;
-  let notCountedUsd = 0;
-  let capped = 0;
+  let estimatedUsd = 0;
 
   for (const row of byCollection.values()) {
     row.serials.sort((a, b) => a.serial - b.serial);
-    row.slug = snap.slugByCollectionId.get(row.collectionId) ?? null;
     const entry = row.slug ? snap.market.get(row.slug) : undefined;
     row.copiesInExistence = row.slug
       ? (snap.copiesBySlug.get(row.slug) ?? null)
@@ -366,27 +513,35 @@ async function computeWallet(
     row.listings = entry?.count ?? 0;
     row.floorUsd = entry?.minPrice ?? null;
     row.hasQyop = entry?.hasQyop ?? false;
-    row.tier = tierFor(entry);
+    const count = (row.slug && sellerCounts.get(row.slug)) || {
+      sellers: 0,
+      checked: false,
+    };
+    row.sellers = count.sellers;
+    row.sellersChecked = count.checked;
+    row.trust = trustFor(row.sellers);
+    row.tier = tierFor(entry, count);
+    row.expectedUsd = row.slug
+      ? (snap.expectedBySlug.get(row.slug) ?? null)
+      : null;
+    row.priceUsd = row.slug ? priceNow(snap, row.slug, row.sellers) : null;
+    row.counted = row.priceUsd !== null;
+    row.adjusted =
+      row.priceUsd !== null &&
+      row.floorUsd !== null &&
+      row.priceUsd < row.floorUsd * 0.95;
+    row.valueUsd = row.priceUsd !== null ? row.priceUsd * row.owned : null;
     row.naiveValueUsd = row.floorUsd !== null ? row.floorUsd * row.owned : null;
-    row.capUsd = row.slug ? (snap.capBySlug.get(row.slug) ?? null) : null;
-    row.priceUsd =
-      row.floorUsd === null
-        ? null
-        : row.capUsd === null
-          ? row.floorUsd
-          : Math.min(row.floorUsd, row.capUsd);
-    row.capped = row.priceUsd !== null && row.priceUsd < (row.floorUsd ?? 0);
-    row.counted = row.tier === "liquid" || row.tier === "thin";
-    row.valueUsd =
-      row.counted && row.priceUsd !== null ? row.priceUsd * row.owned : null;
+    row.tooRare = !row.counted && (row.copiesInExistence ?? 0) < RARE_COPIES;
+    row.estimateUsd =
+      !row.counted && !row.tooRare && row.expectedUsd !== null
+        ? row.expectedUsd * row.owned
+        : null;
     byTier[row.tier].collections += 1;
-    byTier[row.tier].valueUsd += row.counted
-      ? (row.valueUsd ?? 0)
-      : (row.naiveValueUsd ?? 0);
+    byTier[row.tier].valueUsd += row.valueUsd ?? 0;
     naiveValueUsd += row.naiveValueUsd ?? 0;
     valueUsd += row.valueUsd ?? 0;
-    if (row.tier === "few") notCountedUsd += row.naiveValueUsd ?? 0;
-    if (row.counted && row.capped) capped += 1;
+    estimatedUsd += row.estimateUsd ?? 0;
   }
 
   return {
@@ -399,36 +554,17 @@ async function computeWallet(
       excludedUntransferable,
       collections: byCollection.size,
       valueUsd,
-      notCountedUsd,
+      estimatedUsd,
       naiveValueUsd,
-      capped,
       byTier,
     },
-    // Counted first by value, then the left-out ones by asking price.
+    // Counted first by value, then the rest by their estimate.
     collections: [...byCollection.values()].sort(
       (a, b) =>
         (b.valueUsd ?? -1) - (a.valueUsd ?? -1) ||
-        (b.naiveValueUsd ?? -1) - (a.naiveValueUsd ?? -1),
+        (b.estimateUsd ?? -1) - (a.estimateUsd ?? -1),
     ),
   };
-}
-
-const RATES_TTL_MS = 60 * 60 * 1000;
-let rates: { at: number; usdPerUnit: Record<string, number> } | null = null;
-
-/**
- * USD value of one unit of each currency, from the table objekt.top converts
- * sellers' asks with (Frankfurter's daily rates). An old table beats none.
- */
-export async function getUsdRates(): Promise<Record<string, number>> {
-  if (rates && Date.now() - rates.at < RATES_TTL_MS) return rates.usdPerUnit;
-  try {
-    const usdPerUnit = await getJson<Record<string, number>>("/market/rates");
-    rates = { at: Date.now(), usdPerUnit };
-  } catch (error) {
-    if (!rates) throw error;
-  }
-  return rates.usdPerUnit;
 }
 
 export type CollectionMarketDetail = {
@@ -508,7 +644,7 @@ export async function getCollectionMarketDetail(
 export type HistoryRange = "7d" | "30d" | "90d" | "all";
 export const HISTORY_RANGES: HistoryRange[] = ["7d", "30d", "90d", "all"];
 /** Tiers with a price, so the only ones a value history can be drawn for. */
-export const PRICED_TIERS = ["liquid", "thin", "few"] as const;
+export const PRICED_TIERS = ["liquid", "thin", "few", "unchecked"] as const;
 export type PricedTier = (typeof PRICED_TIERS)[number];
 
 export type WalletHistoryRequest = {
@@ -530,7 +666,7 @@ export type WalletHistoryResponse = {
    */
   basket: { floorUsd: number[]; medianUsd: number[]; size: number };
   /**
-   * The counted value per day with price changes only: a collection counts
+   * The value per day with price changes only: a collection counts
    * at its first known price on the days before it was first listed, so
    * getting listed doesn't look like growth. This is the line people see.
    */
@@ -544,8 +680,8 @@ export type WalletHistoryResponse = {
   /** Listings that day across the wallet's collections (records only). */
   listings: number[];
   /**
-   * Per collection, its floor on its first record in the range and its
-   * last known floor, for "biggest movers" lists.
+   * Per collection, its price on its first record in the range and its
+   * price now, for "biggest movers" lists.
    */
   changes: { slug: string; fromDate: string; fromUsd: number; toUsd: number }[];
   requested: number;
@@ -727,6 +863,41 @@ async function fetchHistories(
 const PAST_HISTORY_LIMIT = 100;
 
 /**
+ * What a collection's copies were worth on each recorded day. objekt.top
+ * records a day's floor, median and listing count, not its sellers, so those
+ * are guessed and the price is how far the floor moved from today's, as far
+ * as the sellers back it (see pastPrice). Approximate by nature.
+ */
+function pastPricer(
+  snap: Snapshot,
+  slug: string,
+  points: readonly HistoryPoint[],
+  count: SellerCount | undefined,
+): { now: number; on: (point: HistoryPoint) => number } {
+  const last = points[points.length - 1];
+  const floorNow = snap.market.get(slug)?.minPrice ?? last.floorUsd;
+  // Sold out since its last record: that day's price still stands.
+  const sellersNow = count?.sellers || guessPastSellers(last);
+  const now =
+    fairPrice({
+      floor: floorNow,
+      sellers: sellersNow,
+      expected: snap.expectedBySlug.get(slug),
+    }) ?? 0;
+  return {
+    now,
+    on: (point) =>
+      pastPrice({
+        priceNow: now,
+        floorNow,
+        sellersNow,
+        floorThen: point.floorUsd,
+        sellersThen: guessPastSellers(point),
+      }),
+  };
+}
+
+/**
  * The wallet's value per day: each collection's daily floor and median ×
  * copies owned, summed per tier. A day a collection has no record (nothing
  * listed) carries its last known price forward; days before its first
@@ -737,7 +908,7 @@ export async function getWalletHistory({
   items,
   address,
 }: WalletHistoryRequest): Promise<WalletHistoryResponse> {
-  const { capBySlug, market } = await getSnapshot();
+  const snap = await getSnapshot();
   const days = RANGE_DAYS[range];
   const since =
     days === null
@@ -753,20 +924,24 @@ export async function getWalletHistory({
       : null,
   ]);
 
-  // Collections the wallet held during the range but doesn't now, counted
-  // by the headline's rule (today's listings: 3+).
-  const ownedNow = new Map(items.map((item) => [item.slug, item]));
+  const sellers = await countSellers(snap, items);
+  // Collections the wallet held during the range but doesn't now.
+  const ownedNow = new Set(items.map((item) => item.slug));
   const pastSlugs = [
     ...new Set(
       (transfers ?? [])
-        .filter((t) => !ownedNow.has(t.slug))
         .map((t) => t.slug)
-        .filter((slug) => {
-          const tier = tierFor(market.get(slug));
-          return tier === "liquid" || tier === "thin";
-        }),
+        .filter(
+          (slug) =>
+            !ownedNow.has(slug) && snap.market.get(slug)?.minPrice != null,
+        ),
     ),
   ].slice(0, PAST_HISTORY_LIMIT);
+  const pastSellers = await countSellers(
+    snap,
+    pastSlugs.map((slug) => ({ slug, owned: 1 })),
+    PAST_HISTORY_LIMIT,
+  );
   const pastResults = await fetchHistories(pastSlugs, range);
 
   const dates = [
@@ -785,6 +960,7 @@ export async function getWalletHistory({
     liquid: blank(),
     thin: blank(),
     few: blank(),
+    unchecked: blank(),
   };
   const coverage = new Array<number>(dates.length).fill(0);
   const listings = new Array<number>(dates.length).fill(0);
@@ -799,36 +975,33 @@ export async function getWalletHistory({
   items.forEach((item, i) => {
     const points = results[i];
     if (!points?.length) return;
-    const cap = capBySlug.get(item.slug) ?? Number.POSITIVE_INFINITY;
-    if (item.tier !== "few") {
-      changes.push({
-        slug: item.slug,
-        fromDate: points[0].date,
-        fromUsd: Math.min(points[0].floorUsd, cap),
-        toUsd: Math.min(points[points.length - 1].floorUsd, cap),
-      });
-    }
+    const price = pastPricer(snap, item.slug, points, sellers.get(item.slug));
+    changes.push({
+      slug: item.slug,
+      fromDate: points[0].date,
+      fromUsd: price.on(points[0]),
+      toUsd: price.now,
+    });
     const byDay = new Map(points.map((p) => [p.date, p]));
     const start = dayIndex.get(points[0].date) ?? 0;
-    // Only counted collections make the like-for-like line.
-    const inBasket = start === 0 && item.tier !== "few";
+    const inBasket = start === 0;
     if (inBasket) basket.size += 1;
-    if (item.tier !== "few") {
-      const first = Math.min(points[0].floorUsd, cap) * item.owned;
-      for (let d = 0; d < start; d++) priceFloorUsd[d] += first;
-    }
+    const first = price.on(points[0]) * item.owned;
+    for (let d = 0; d < start; d++) priceFloorUsd[d] += first;
     let last: HistoryPoint | null = null;
     for (let d = start; d < dates.length; d++) {
       const record = byDay.get(dates[d]);
       if (record) listings[d] += record.listingCount;
       last = record ?? last;
       if (!last) continue;
-      const floor = Math.min(last.floorUsd, cap) * item.owned;
-      const mid = Math.min(last.medianUsd, cap) * item.owned;
+      // The line ends on the headline's price.
+      const each = d === dates.length - 1 ? price.now : price.on(last);
+      const floor = each * item.owned;
+      const mid = floor * (last.medianUsd / last.floorUsd);
       series[item.tier].floorUsd[d] += floor;
       series[item.tier].medianUsd[d] += mid;
       coverage[d] += 1;
-      if (item.tier !== "few") priceFloorUsd[d] += floor;
+      priceFloorUsd[d] += floor;
       if (inBasket) {
         basket.floorUsd[d] += floor;
         basket.medianUsd[d] += mid;
@@ -849,21 +1022,23 @@ export async function getWalletHistory({
       deltas.set(t.slug, list);
     }
     const lines = [
-      ...items.flatMap((item, i) =>
-        item.tier === "few"
-          ? []
-          : [{ slug: item.slug, owned: item.owned, points: results[i] }],
-      ),
+      ...items.map((item, i) => ({
+        slug: item.slug,
+        owned: item.owned,
+        points: results[i],
+        count: sellers.get(item.slug),
+      })),
       ...pastSlugs.map((slug, i) => ({
         slug,
         owned: 0,
         points: pastResults[i],
+        count: pastSellers.get(slug),
       })),
     ];
     for (const line of lines) {
       const points = line.points;
       if (!points?.length) continue;
-      const cap = capBySlug.get(line.slug) ?? Number.POSITIVE_INFINITY;
+      const price = pastPricer(snap, line.slug, points, line.count);
       const byDay = new Map(points.map((p) => [p.date, p]));
       // Newest first, like the log.
       const moves = deltas.get(line.slug) ?? [];
@@ -873,7 +1048,8 @@ export async function getWalletHistory({
       const priceOn: number[] = new Array(dates.length);
       for (let d = 0; d < dates.length; d++) {
         last = byDay.get(dates[d]) ?? last;
-        priceOn[d] = Math.min((last ?? points[0]).floorUsd, cap);
+        priceOn[d] =
+          d === dates.length - 1 ? price.now : price.on(last ?? points[0]);
       }
       for (let d = dates.length - 1; d >= 0; d--) {
         while (m < moves.length && moves[m].date > dates[d]) {

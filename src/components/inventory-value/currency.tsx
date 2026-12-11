@@ -1,6 +1,22 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import {
   asCurrency,
   CURRENCIES,
@@ -81,5 +97,55 @@ export function CurrencySelect() {
         </option>
       ))}
     </select>
+  );
+}
+
+/**
+ * The currency as a quiet menu beside a figure ("6,000 MYR ⌄"): the code
+ * is the trigger. Sized by the caller's text classes.
+ */
+export function CurrencyMenu({ className }: { className?: string }) {
+  const { code, choose } = useMoney();
+  // Picked by tap or click: don't hand focus back to the trigger, where it
+  // would draw a focus ring. By keyboard it goes back as usual.
+  const byPointer = useRef(false);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Currency: ${code}`}
+        className={cn(
+          "inline-flex items-center gap-0.5 rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground",
+          className,
+        )}
+      >
+        {code}
+        <ChevronDownIcon className="size-[0.8em]" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-72 min-w-24"
+        onPointerDown={() => {
+          byPointer.current = true;
+        }}
+        onKeyDown={() => {
+          byPointer.current = false;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (byPointer.current) event.preventDefault();
+          byPointer.current = false;
+        }}
+      >
+        <DropdownMenuRadioGroup
+          value={code}
+          onValueChange={(value) => choose(value as CurrencyCode)}
+        >
+          {CURRENCIES.map((c) => (
+            <DropdownMenuRadioItem key={c} value={c}>
+              {c}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

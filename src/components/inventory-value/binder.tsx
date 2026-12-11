@@ -11,6 +11,7 @@ import { useMoney } from "./currency";
 import {
   CONFIDENCE,
   type Derived,
+  FEW,
   groupBy,
   OTHER,
   SOLID,
@@ -54,7 +55,7 @@ export function Binder({
           ? Math.min(...a.serials.map((s) => s.serial)) -
             Math.min(...b.serials.map((s) => s.serial))
           : (b.valueUsd ?? -1) - (a.valueUsd ?? -1) ||
-            (b.naiveValueUsd ?? -1) - (a.naiveValueUsd ?? -1),
+            (b.estimateUsd ?? -1) - (a.estimateUsd ?? -1),
     );
     return by === "none"
       ? [
@@ -87,7 +88,7 @@ export function Binder({
                 <SpinningNumber value={usd(d.totalUsd)} />
               </p>
             </div>
-            <Stat label="From 5+ listings" value={usd(d.solidUsd)} />
+            <Stat label="From 5+ sellers" value={usd(d.solidUsd)} />
             <Stat
               label="Duplicates"
               value={usd(d.sparesUsd)}
@@ -95,9 +96,7 @@ export function Binder({
             />
             <Stat
               label="Not counted"
-              value={(
-                d.fewListingsObjekts + d.unvaluedObjekts
-              ).toLocaleString()}
+              value={d.unvaluedObjekts.toLocaleString()}
               note="objekts"
             />
           </>
@@ -181,9 +180,11 @@ export function Binder({
 function PriceCard({ c }: { c: ValuedCollection }) {
   const { short: usd } = useMoney();
   const counted = c.valueUsd !== null;
+  const estimate = !counted && c.estimateUsd !== null;
   const asking = !counted && c.floorUsd !== null;
   const lowest = c.serials[0];
-  const tierColor = counted ? CONFIDENCE[c.tier].color : undefined;
+  const tierColor =
+    counted && c.tier !== "unchecked" ? CONFIDENCE[c.tier].color : undefined;
   const openCollection = useOpenCollection();
   return (
     <figure className="group space-y-1.5">
@@ -218,9 +219,13 @@ function PriceCard({ c }: { c: ValuedCollection }) {
           <span className="text-sm font-bold tabular-nums text-white">
             {counted
               ? usd(c.priceUsd)
-              : asking
-                ? `asks ${usd(c.floorUsd)}`
-                : "No price"}
+              : estimate
+                ? `~${usd(c.expectedUsd)}`
+                : asking
+                  ? `asks ${usd(c.floorUsd)}`
+                  : c.tooRare
+                    ? "Too rare"
+                    : "No price"}
           </span>
           <ConfidenceBars tier={c.tier} className="text-white" />
         </span>
@@ -228,15 +233,17 @@ function PriceCard({ c }: { c: ValuedCollection }) {
       <figcaption className="text-center text-xs leading-tight">
         <span className="block truncate">{shortName(c)}</span>
         <span className="block text-muted-foreground tabular-nums">
-          {asking
-            ? `not counted · ${c.listings} listing${c.listings === 1 ? "" : "s"}`
-            : c.capped
-              ? `held from ${usd(c.floorUsd)}`
-              : c.owned > 1 && counted
-                ? `${usd(c.valueUsd)} for ${c.owned}`
-                : lowest
-                  ? `${lowest.estimated ? "~" : ""}#${lowest.serial}`
-                  : ""}
+          {estimate
+            ? "estimate, not counted"
+            : asking || c.tooRare
+              ? "not counted"
+              : c.adjusted
+                ? `asks ${usd(c.floorUsd)}`
+                : c.owned > 1 && counted
+                  ? `${usd(c.valueUsd)} for ${c.owned}`
+                  : lowest
+                    ? `${lowest.estimated ? "~" : ""}#${lowest.serial}`
+                    : ""}
         </span>
       </figcaption>
     </figure>
@@ -248,10 +255,11 @@ function TierLegend() {
   const items: [string, string][] = [
     ["Solid", SOLID],
     ["Thin", THIN],
+    ["Unsure", FEW],
     ["Not counted", OTHER],
   ];
   return (
-    <span className="mr-2 flex items-center gap-3 text-xs text-muted-foreground">
+    <span className="mr-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {items.map(([label, color]) => (
         <span key={label} className="flex items-center gap-1.5">
           <span

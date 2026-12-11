@@ -1,6 +1,15 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  BanIcon,
+  ChevronDownIcon,
+  CircleDashedIcon,
+  GemIcon,
+  LockIcon,
+  TagIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type {
   HistoryRange,
@@ -9,30 +18,53 @@ import type {
 import { cn } from "@/lib/utils";
 import { Binder } from "./binder";
 import { useOpenCollection } from "./collection-dialog";
-import { useMoney } from "./currency";
-import { type Derived, type Group, movers, SOLID, THIN } from "./derive";
+import { CurrencyMenu, useMoney } from "./currency";
+import {
+  type Derived,
+  FEW,
+  type Group,
+  type Mover,
+  movers,
+  OTHER,
+  SOLID,
+  THIN,
+} from "./derive";
+import { LinesDiagram } from "./lines-diagram";
 import {
   ChangeRowGhost,
   ChartGhost,
   HighlightEmpty,
   HighlightGhost,
-  LegendGhost,
+  LegendKeys,
   MoverRowGhost,
 } from "./placeholders";
 import {
   ConfidenceBars,
   Delta,
   DOWN,
+  historyNote,
   InfoTip,
+  LegendKey,
+  LINE_KEYS,
+  LineSwatch,
   RangeTabs,
   SLOT,
   shortName,
   Thumb,
+  TipRow,
+  TipRows,
   UP,
   useWalletHistory,
   ValueLine,
 } from "./shared";
 import { SpinningNumber } from "./spinning-number";
+
+/** What loading the chart does, in order: getWalletHistory's steps. */
+const HISTORY_STATES = [
+  "Loading price history…",
+  "Reading wallet transfers…",
+  "Drawing the chart…",
+];
 
 /**
  * Concept A, "Portfolio": the value as a headline with how sure it is,
@@ -45,7 +77,7 @@ export function Portfolio({
   data: InventoryValueResponse;
   d: Derived;
 }) {
-  const { format: usd, code } = useMoney();
+  const { format: usd, each, symbol, code } = useMoney();
   const [range, setRange] = useState<HistoryRange>("30d");
   const history = useWalletHistory(data.collections, range, data.address);
   const h = history.data;
@@ -79,6 +111,9 @@ export function Portfolio({
   const moved = useMemo(() => movers(data.collections, h), [data, h]);
   const gainers = moved.filter((m) => m.impactUsd > 0).slice(0, 5);
   const losers = moved.filter((m) => m.impactUsd < 0).slice(0, 5);
+  // How a mover's figure adds up: "186 × $10 → $2.50".
+  const moverNote = (m: Mover) =>
+    `${m.collection.owned > 1 ? `${m.collection.owned.toLocaleString()} × ` : ""}${each(m.fromUsd)} → ${each(m.toUsd)}`;
   const [showAll, setShowAll] = useState(false);
   const openCollection = useOpenCollection();
   const allRef = useRef<HTMLElement>(null);
@@ -98,14 +133,30 @@ export function Portfolio({
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               {data.nickname}'s inventory
               <InfoTip label="How the value is worked out">
-                <p>
-                  At today's lowest asking prices, for objekts with 3+ listings.
-                </p>
+                <TipRows>
+                  <TipRow mark={<TagIcon className="size-3.5" />}>
+                    Each objekt at its lowest asking price today
+                  </TipRow>
+                  <TipRow mark={<ConfidenceBars tier="few" />}>
+                    With fewer than 5 sellers, it's pulled toward what similar
+                    objekts ask, so one seller can't inflate it
+                  </TipRow>
+                </TipRows>
               </InfoTip>
             </p>
-            <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
-              <SpinningNumber value={usd(d.totalUsd)} />
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <p
+                className="font-extrabold tracking-[-0.04em] tabular-nums"
+                // 3rem, shrinking on narrow screens with the total's length
+                // so long ones (₩126,063,901) still fit beside the code.
+                style={{
+                  fontSize: `clamp(1.5rem, ${Math.min(12, 84 / symbol(d.totalUsd).length).toFixed(2)}vw, 3rem)`,
+                }}
+              >
+                <SpinningNumber value={symbol(d.totalUsd)} />
+              </p>
+              <CurrencyMenu className="text-xl font-semibold" />
+            </div>
           </div>
           <div className="min-h-[5rem] space-y-2">
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -125,14 +176,14 @@ export function Portfolio({
                     row's height so nothing under it moves. */}
                 {lines.length < 2 && (
                   <div aria-hidden className="invisible">
-                    <ChangeRowGhost label="Your wallet" />
+                    <ChangeRowGhost line="wallet" />
                   </div>
                 )}
               </>
             ) : (
               <>
-                <ChangeRowGhost label={LINES.wallet.label} pulse />
-                <ChangeRowGhost label={LINES.today.label} pulse />
+                <ChangeRowGhost line="wallet" pulse />
+                <ChangeRowGhost line="today" pulse />
               </>
             )}
           </div>
@@ -145,6 +196,7 @@ export function Portfolio({
               <Highlight
                 label="Biggest price drop"
                 c={losers[0].collection}
+                note={moverNote(losers[0])}
                 value={`−${usd(Math.abs(losers[0].impactUsd))}`}
                 color={DOWN}
               />
@@ -160,6 +212,7 @@ export function Portfolio({
               <Highlight
                 label="Biggest price rise"
                 c={gainers[0].collection}
+                note={moverNote(gainers[0])}
                 value={`+${usd(gainers[0].impactUsd)}`}
                 color={UP}
               />
@@ -171,13 +224,13 @@ export function Portfolio({
             )}
             {d.priciest[0] ? (
               <Highlight
-                label="Priciest objekt"
+                label="Most expensive"
                 c={d.priciest[0]}
                 value={usd(d.priciest[0].priceUsd ?? 0)}
               />
             ) : (
               <HighlightEmpty
-                label="Priciest objekt"
+                label="Most expensive"
                 note="Nothing priced yet"
               />
             )}
@@ -205,7 +258,7 @@ export function Portfolio({
                   />
                 </>
               ) : (
-                <LegendGhost pulse />
+                <LegendKeys />
               )}
             </div>
             <RangeTabs value={range} onChange={setRange} />
@@ -217,8 +270,11 @@ export function Portfolio({
               {history.error}
             </div>
           ) : (
-            <ChartGhost pulse />
+            <ChartGhost status={HISTORY_STATES} pulse />
           )}
+          <p className="min-h-4 text-xs text-muted-foreground">
+            {historyNote(data.collections, d.totalUsd)}
+          </p>
         </div>
       </section>
 
@@ -232,7 +288,7 @@ export function Portfolio({
         <Tile
           label="Duplicates worth"
           value={usd(d.sparesUsd)}
-          note={`${d.spareObjekts.toLocaleString()} spare copies you could trade`}
+          note={`${d.spareObjekts.toLocaleString()} spare copies`}
         />
         <Tile
           label="Top 10 objekts"
@@ -241,19 +297,31 @@ export function Portfolio({
         />
         <Tile
           label="Not counted"
-          value={(d.fewListingsObjekts + d.unvaluedObjekts).toLocaleString()}
-          note="objekts left out"
+          value={d.unvaluedObjekts.toLocaleString()}
+          note={
+            d.estimatedUsd > 0
+              ? `objekts, worth about ${usd(d.estimatedUsd)} more`
+              : "objekts left out"
+          }
           info={
-            <>
-              <p>
-                {d.fewListingsObjekts.toLocaleString()} with only 1–2 listings
-              </p>
-              <p>{d.unvaluedObjekts.toLocaleString()} nobody's selling</p>
-              <p>
-                {data.totals.excludedUntransferable.toLocaleString()}{" "}
-                non-transferable, left out entirely
-              </p>
-            </>
+            <TipRows>
+              <TipRow mark={<BanIcon className="size-3.5" />}>
+                <strong>{d.unvaluedObjekts.toLocaleString()}</strong> nobody
+                asks a price for, estimated from similar objekts
+              </TipRow>
+              {d.tooRareObjekts > 0 && (
+                <TipRow mark={<GemIcon className="size-3.5" />}>
+                  <strong>{d.tooRareObjekts.toLocaleString()}</strong> of them
+                  too rare to estimate: under 100 copies exist
+                </TipRow>
+              )}
+              <TipRow mark={<LockIcon className="size-3.5" />}>
+                <strong>
+                  {data.totals.excludedUntransferable.toLocaleString()}
+                </strong>{" "}
+                non-transferable
+              </TipRow>
+            </TipRows>
           }
         />
       </section>
@@ -286,10 +354,14 @@ export function Portfolio({
                     <p className="text-sm font-semibold tabular-nums">
                       {usd(c.valueUsd)}
                     </p>
-                    {(c.owned > 1 || c.capped) && (
+                    {(c.owned > 1 || c.adjusted) && (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`}
-                        {c.capped && ` · held from ${usd(c.floorUsd)}`}
+                        {[
+                          c.owned > 1 && `${c.owned} × ${usd(c.priceUsd)}`,
+                          c.adjusted && `asks ${usd(c.floorUsd)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     )}
                   </div>
@@ -310,7 +382,7 @@ export function Portfolio({
         {/* Movers */}
         <Panel
           title={`Biggest moves, ${range}`}
-          info={h ? "Price changes × your copies." : undefined}
+          info={h ? "Price changes × your copies" : undefined}
         >
           {!h ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -364,8 +436,7 @@ export function Portfolio({
             <span className="font-bold tracking-[-0.02em]">All objekts</span>{" "}
             <span className="text-sm text-muted-foreground">
               {data.totals.objekts.toLocaleString()} objekts in{" "}
-              {data.totals.collections.toLocaleString()} collections, each with
-              its price
+              {data.totals.collections.toLocaleString()} collections
             </span>
           </span>
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -385,81 +456,47 @@ export function Portfolio({
         )}
       </section>
 
-      {!showAll && (d.fewListings.length > 0 || d.unvalued.length > 0) && (
-        <Panel
-          title="Not counted"
-          info="Left out of the total so one seller's price can't set it."
-        >
-          {d.fewListings.length > 0 && (
-            <>
-              <p className="mb-2 text-xs text-muted-foreground">
-                Only 1–2 listings: here's what they ask, not counted
-              </p>
-              <ul className="mb-5 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                {d.fewListings.slice(0, 9).map((c) => (
-                  <li key={c.collectionId}>
-                    <button
-                      type="button"
-                      onClick={() => openCollection(c)}
-                      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 p-1 rounded-md text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-                    >
-                      <Thumb c={c} className="w-7" />
-                      <span className="min-w-0 flex-1 truncate text-sm">
-                        {shortName(c)}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        asks {usd(c.floorUsd)} · {c.listings}{" "}
-                        {c.listings === 1 ? "listing" : "listings"}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {d.unvalued.length > 0 && (
-            <>
-              <p className="mb-2 text-xs text-muted-foreground">
-                Nobody is selling these, or only without a price
-              </p>
-              <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
-                {d.unvalued.slice(0, 32).map((c) => (
-                  <button
-                    type="button"
-                    key={c.collectionId}
-                    title={shortName(c)}
-                    onClick={() => openCollection(c)}
-                    className="rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  >
-                    <Thumb
-                      c={c}
-                      className="w-full opacity-50 grayscale transition hover:opacity-100 hover:grayscale-0"
-                    />
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+      {!showAll && d.unvalued.length > 0 && (
+        <Panel title="Not counted" info="No asking price, so not in the total">
+          <div className="grid grid-cols-8 gap-2 sm:grid-cols-12 lg:grid-cols-16">
+            {d.unvalued.slice(0, 32).map((c) => (
+              <button
+                type="button"
+                key={c.collectionId}
+                title={
+                  c.estimateUsd !== null
+                    ? `${shortName(c)}, about ${usd(c.expectedUsd)}`
+                    : c.tooRare
+                      ? `${shortName(c)}, too rare to estimate`
+                      : shortName(c)
+                }
+                onClick={() => openCollection(c)}
+                className="rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Thumb
+                  c={c}
+                  className="w-full opacity-50 grayscale transition hover:opacity-100 hover:grayscale-0"
+                />
+              </button>
+            ))}
+          </div>
         </Panel>
       )}
     </div>
   );
 }
 
-/** How much of the total rests on 2+ sellers vs one person's asking price. */
 /** One objekt worth knowing about, under the headline. */
 // Short labels for the legend and change rows; the tooltip says each day's
 // value as a sentence.
 const LINES = {
   wallet: {
-    label: "Your wallet",
-    color: SLOT[0],
+    ...LINE_KEYS.wallet,
     dashed: false,
     sentence: (value: string) => `Your wallet: ${value}`,
   },
   today: {
-    label: "Current collection",
-    color: SLOT[1],
+    ...LINE_KEYS.today,
     dashed: false,
     sentence: (value: string) => `Current collection: ${value}`,
   },
@@ -476,50 +513,48 @@ function AboutLines({
   currency?: boolean;
 }) {
   return (
-    <InfoTip label="What the lines mean">
+    <InfoTip label="What the lines mean" wide={both}>
       {both && (
-        <p>
-          <strong>Your wallet</strong>: the transferable objekts you actually
-          had each day, at that day's prices. Sending or receiving objekts moves
-          it.
-        </p>
+        <LinesDiagram
+          wallet={LINES.wallet.color}
+          collection={LINES.today.color}
+        />
       )}
-      <p>
-        <strong>Current collection</strong>: what the transferable objekts you
-        have now would have been worth each day, as if you'd had them all along.
-        Only price changes move it.
-      </p>
-      {both && <p>The gap between them comes from your trades.</p>}
-      {!both && (
-        <p>Couldn't load your transfers, so only this line is shown.</p>
-      )}
-      {currency && (
-        <p>
-          Every day is converted at today's rate, so exchange rate swings don't
-          move the lines.
-        </p>
-      )}
+      <TipRows>
+        {both && (
+          <TipRow mark={<LineSwatch color={LINES.wallet.color} />}>
+            <strong>Your wallet</strong>: what you held each day. Moves with
+            prices and trades.
+          </TipRow>
+        )}
+        <TipRow mark={<LineSwatch color={LINES.today.color} dashed={both} />}>
+          <strong>Current collection</strong>: what you own now, at each day's
+          prices. Moves with prices only.
+        </TipRow>
+        {both && (
+          <TipRow
+            mark={
+              <span
+                className="size-2.5 rounded-[2px] opacity-30"
+                style={{ backgroundColor: LINES.wallet.color }}
+              />
+            }
+          >
+            The gap between them is your trades.
+          </TipRow>
+        )}
+        {!both && (
+          <TipRow mark={<TriangleAlertIcon className="size-3.5" />}>
+            Your transfers didn't load, so your wallet's line is missing.
+          </TipRow>
+        )}
+        {currency && (
+          <TipRow mark={<ArrowLeftRightIcon className="size-3.5" />}>
+            Uses today's exchange rate throughout
+          </TipRow>
+        )}
+      </TipRows>
     </InfoTip>
-  );
-}
-
-function LegendKey({
-  color,
-  label,
-  dashed,
-}: {
-  color: string;
-  label: string;
-  dashed?: boolean;
-}) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span
-        className="w-5 shrink-0 border-t-2"
-        style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
-      />
-      {label}
-    </span>
   );
 }
 
@@ -557,11 +592,14 @@ function ChangeRow({
 function Highlight({
   label,
   c,
+  note,
   value,
   color,
 }: {
   label: string;
   c: Derived["priciest"][number];
+  /** A second line under the name, e.g. how a mover's figure adds up. */
+  note?: string;
   value: string;
   color?: string;
 }) {
@@ -578,49 +616,71 @@ function Highlight({
           <span className="block text-xs text-muted-foreground">{label}</span>
           <span className="block truncate text-sm">{shortName(c)}</span>
         </span>
-        <span className="text-sm font-semibold tabular-nums" style={{ color }}>
-          {value}
+        <span className="text-right">
+          <span
+            className="block text-sm font-semibold tabular-nums"
+            style={{ color }}
+          >
+            {value}
+          </span>
+          {note && (
+            <span className="block text-xs text-muted-foreground tabular-nums">
+              <span className="max-sm:hidden">{note}</span>
+              <span className="sm:hidden">
+                {c.owned.toLocaleString()} {c.owned === 1 ? "copy" : "copies"}
+              </span>
+            </span>
+          )}
         </span>
       </button>
     </li>
   );
 }
 
+/** How much of the total rests on many sellers, few, or nobody checked. */
 function SureBar({ d }: { d: Derived }) {
-  const { format: usd } = useMoney();
-  const solid = d.totalUsd > 0 ? d.solidUsd / d.totalUsd : 0;
+  const { short: usd } = useMoney();
+  const share = (part: number) =>
+    d.totalUsd > 0 ? `${(part / d.totalUsd) * 100}%` : "0%";
   return (
     <div className="space-y-1.5">
-      <div className="flex h-2 gap-[2px] overflow-hidden rounded-full">
-        <div style={{ width: `${solid * 100}%`, backgroundColor: SOLID }} />
-        <div className="flex-1" style={{ backgroundColor: THIN }} />
+      <div className="flex items-center gap-2">
+        <div className="flex h-2 min-w-0 flex-1 gap-[2px] overflow-hidden rounded-full">
+          <div style={{ width: share(d.solidUsd), backgroundColor: SOLID }} />
+          <div style={{ width: share(d.thinUsd), backgroundColor: THIN }} />
+          <div style={{ width: share(d.fewUsd), backgroundColor: FEW }} />
+          <div className="flex-1" style={{ backgroundColor: OTHER }} />
+        </div>
+        <InfoTip label="About solid, thin and unsure">
+          <TipRows>
+            <TipRow mark={<ConfidenceBars tier="liquid" />}>
+              <strong style={{ color: SOLID }}>Solid</strong>: 5+ sellers
+            </TipRow>
+            <TipRow mark={<ConfidenceBars tier="thin" />}>
+              <strong style={{ color: THIN }}>Thin</strong>: 3–4 sellers
+            </TipRow>
+            <TipRow mark={<ConfidenceBars tier="few" />}>
+              <strong style={{ color: FEW }}>Unsure</strong>: 1–2 sellers
+            </TipRow>
+            {d.uncheckedUsd > 0 && (
+              <TipRow mark={<CircleDashedIcon className="size-3.5" />}>
+                <strong>{usd(d.uncheckedUsd)}</strong> just listed, sellers not
+                checked yet
+              </TipRow>
+            )}
+          </TipRows>
+        </InfoTip>
       </div>
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-3 whitespace-nowrap text-xs text-muted-foreground">
         <span className="font-medium" style={{ color: SOLID }}>
           {usd(d.solidUsd)} solid
         </span>
-        ·
         <span className="font-medium" style={{ color: THIN }}>
           {usd(d.thinUsd)} thin
         </span>
-        <InfoTip label="About solid and thin">
-          <p>
-            <span style={{ color: SOLID }}>Solid</span>: 5+ listings.{" "}
-            <span style={{ color: THIN }}>Thin</span>: 3–4 listings.
-          </p>
-          {d.fewListingsObjekts > 0 && (
-            <p>
-              Not counted: {d.fewListingsObjekts.toLocaleString()} objekts with
-              only 1–2 listings, asking {usd(d.notCountedUsd)} together.
-            </p>
-          )}
-          {d.capped.length > 0 && (
-            <p>
-              {d.capped.length} price{d.capped.length === 1 ? "" : "s"} held to
-              20× what similar objekts sell for.
-            </p>
-          )}
-        </InfoTip>
+        <span className="font-medium" style={{ color: FEW }}>
+          {usd(d.fewUsd)} unsure
+        </span>
       </p>
     </div>
   );
@@ -688,7 +748,7 @@ function MoverList({
   items: ReturnType<typeof movers>;
   color: string;
 }) {
-  const { format: usd } = useMoney();
+  const { format: usd, each } = useMoney();
   const openCollection = useOpenCollection();
   return (
     <div>
@@ -710,7 +770,7 @@ function MoverList({
                     {shortName(m.collection)}
                   </p>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {usd(m.fromUsd)} → {usd(m.toUsd)}
+                    {each(m.fromUsd)} → {each(m.toUsd)}
                   </p>
                 </div>
                 <p

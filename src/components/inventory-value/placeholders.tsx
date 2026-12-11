@@ -1,4 +1,6 @@
+import { LoadingStatus } from "@/components/loading-status";
 import { cn } from "@/lib/utils";
+import { LegendKey, LINE_KEYS } from "./shared";
 
 /**
  * Placeholders shaped exactly like the text they stand in for: the sample
@@ -21,8 +23,8 @@ export function Ghost({
     <span
       aria-hidden
       className={cn(
-        "select-none rounded-[4px] bg-muted text-transparent",
-        pulse && "animate-pulse",
+        "t-bone select-none rounded-[4px] bg-muted text-transparent",
+        pulse && "t-bone-pulse",
         className,
       )}
     >
@@ -43,27 +45,30 @@ export function ThumbGhost({
     <span
       aria-hidden
       className={cn(
-        "block aspect-[5.5/8.5] shrink-0 rounded-[3px] bg-muted",
-        pulse && "animate-pulse",
+        "t-bone block aspect-[5.5/8.5] shrink-0 rounded-[3px] bg-muted",
+        pulse && "t-bone-pulse",
         className,
       )}
     />
   );
 }
 
-/** A "Change in …" row (ChangeRow) while the history loads. */
+/**
+ * A "Change in …" row (ChangeRow) while the history loads: its key is
+ * drawn already, only the figures wait.
+ */
 export function ChangeRowGhost({
-  label,
+  line,
   pulse,
 }: {
-  label: string;
+  line: keyof typeof LINE_KEYS;
   pulse?: boolean;
 }) {
+  const { label, color } = LINE_KEYS[line];
   return (
     <div className="flex items-baseline justify-between gap-3 text-base">
-      <span className="flex items-center gap-1.5 text-muted-foreground">
-        <span className="w-5 shrink-0 border-t-2 border-muted" />
-        {label}
+      <span className="text-muted-foreground">
+        <LegendKey color={color} label={label} dashed={line === "today"} />
       </span>
       <span className="flex items-baseline gap-2">
         <Ghost text="▲ 0.0%" className="text-lg font-semibold" pulse={pulse} />
@@ -124,26 +129,79 @@ export function HighlightEmpty({
   );
 }
 
-/** The chart legend's two keys while it's unknown which lines will draw. */
-export function LegendGhost({ pulse }: { pulse?: boolean }) {
+/**
+ * The chart legend while the history loads: both keys, drawn already. (If
+ * transfers then fail to load, the wallet's key goes.)
+ */
+export function LegendKeys() {
   return (
     <>
-      <Ghost text="— Your wallet" pulse={pulse} />
-      <Ghost text="--- Current collection" pulse={pulse} />
+      <LegendKey {...LINE_KEYS.wallet} />
+      <LegendKey {...LINE_KEYS.today} dashed />
     </>
   );
 }
 
-/** The chart's placeholder: ValueLine's default height. */
-export function ChartGhost({ pulse }: { pulse?: boolean }) {
+// ValueLine's frame: five gridlines over the plot, value labels on the
+// right, dates along the bottom.
+// Measured off the real chart at its default height, so the lines stay put
+// when it draws over them.
+const GRIDLINES = [11, 66, 121, 176, 231];
+const PLOT_LEFT = 22;
+const PLOT_RIGHT = 82;
+const DATE_LABELS = 6;
+
+/**
+ * The chart's placeholder, ValueLine's default height: its gridlines drawn
+ * already, with the axis labels waiting. With `status`, says what's
+ * loading in the middle.
+ */
+export function ChartGhost({
+  pulse,
+  status,
+}: {
+  pulse?: boolean;
+  status?: string[];
+}) {
   return (
-    <div
-      aria-hidden
-      className={cn(
-        "h-[260px] rounded-md bg-muted/60",
-        pulse && "animate-pulse",
+    <div className="relative h-[260px]">
+      <div aria-hidden className="absolute inset-0">
+        {GRIDLINES.map((top) => (
+          <div key={top} className="absolute right-0 left-0" style={{ top }}>
+            <div
+              className="border-t border-white/[0.06]"
+              style={{ marginLeft: PLOT_LEFT, marginRight: PLOT_RIGHT }}
+            />
+            <Ghost
+              text="MYR 000.00K"
+              pulse={pulse}
+              className="absolute top-0 right-0 -translate-y-1/2 text-xs"
+            />
+          </div>
+        ))}
+        <div
+          className="absolute bottom-1 left-0 flex justify-between"
+          style={{ right: PLOT_RIGHT }}
+        >
+          {Array.from({ length: DATE_LABELS }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder labels
+            <Ghost key={i} text="Nov 00" pulse={pulse} className="text-xs" />
+          ))}
+        </div>
+      </div>
+      {status && (
+        <div
+          className="absolute inset-0 flex items-center justify-center pb-6"
+          style={{ paddingLeft: PLOT_LEFT, paddingRight: PLOT_RIGHT }}
+        >
+          {/* On the card's colour, so no gridline runs through it. */}
+          <LoadingStatus
+            states={status}
+            className="rounded-md bg-card px-3 py-1 text-sm"
+          />
+        </div>
       )}
-    />
+    </div>
   );
 }
 

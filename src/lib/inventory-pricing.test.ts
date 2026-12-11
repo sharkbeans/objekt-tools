@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  fairPrice,
+  fitExpectedPrices,
+  guessPastSellers,
+  guessSellers,
+  type PricingCollection,
+  pastPrice,
+  trustFor,
+} from "@/lib/inventory-pricing";
+
+const near = (actual: number | null | undefined, expected: number, by = 0.01) =>
+  assert.ok(
+    actual != null && Math.abs(actual - expected) <= by,
+    `${actual} is not within ${by} of ${expected}`,
+  );
+
+const MEMBERS = ["JooBin", "SeoYeon", "YooYeon", "Nien", "SoHyun", "HaYeon"];
+
+function collection(
+  member: string,
+  collectionNo: string,
+  over: Partial<PricingCollection> = {},
+): PricingCollection {
+  return {
+    slug: `binary02-${member}-${collectionNo}`.toLowerCase(),
+    artist: "triples",
+    season: "Binary02",
+    class: "Double",
+    onOffline: "online",
+    member,
+    collectionNo,
+    ...over,
+  };
+}
+
+/** Every member's `nos`, priced by `price`, with `copies` minted each. */
+function market(
+  nos: string[],
+  price: (c: PricingCollection) => number | null,
+  copies: (c: PricingCollection) => number = () => 800,
+  soleSellers?: Map<string, string>,
+) {
+  const collections = nos.flatMap((no) =>
+    MEMBERS.map((m) => collection(m, no)),
+  );
+  const floors = new Map<string, number>();
+  for (const c of collections) {
+    const p = price(c);
+    if (p !== null) floors.set(c.slug, p);
+  }
+  return fitExpectedPrices(
+    collections,
+    floors,
+    new Map(collections.map((c) => [c.slug, copies(c)])),
+    soleSellers,
+  );
+}
+
+describe("expected prices", () => {
+  it("ignores one troll ask among its peers", () => {
+    const expected = market(["316Z", "317Z", "318Z"], (c) =>
+      c.slug === "binary02-joobin-317z" ? 3000 : 1.5,
+    );
+    near(expected.get("binary02-joobin-317z"), 1.5);
+    near(expected.get("binary02-nien-317z"), 1.5);
+  });
+
+  it("estimates a collection nobody sells", () => {
+    const expected = market(["316Z", "317Z"], (c) =>
+      c.slug === "binary02-nien-317z" ? null : 2,
+    );
+    near(expected.get("binary02-nien-317z"), 2);
+  });
+
+  it("follows a drop that's dearer across members", () => {
+    const expected = market(["315Z", "316Z", "317Z"], (c) =>
+      c.collectionNo === "317Z" ? 12 : 1.5,
+    );
+    assert.ok((expected.get("binary02-joobin-317z") ?? 0) > 5);
+    near(expected.get("binary02-joobin-316z"), 1.5, 0.3);
+  });
+
+  it("tells a rare copy's price from a common one's in the same drop", () => {
+    const rare = (c: PricingCollection) =>
+      c.collectionNo === "302Z" && c.member !== "HaYeon";
+    const expected = market(
+      ["301Z", "302Z", "303Z"],
+      (c) => (rare(c) ? 250 : 2),
+      (c) => (rare(c) ? 40 : 800),
+    );
+    assert.ok((expected.get("binary02-joobin-302z") ?? 0) > 100);
+    assert.ok((expected.get("binary02-hayeon-302z") ?? 99) < 10);
+  });
+
+  describe("when one seller asks for most of a rare drop", () => {
+    const rare = (c: PricingCollection) => c.collectionNo === "302Z";
+    const expectedFor = (soleSellers?: Map<string, string>) =>
+      market(
+        ["301Z", "302Z", "303Z", "304Z", "305Z"],
+        (c) => (rare(c) ? (c.member === "HaYeon" ? 40 : 600) : 30),
+        () => 40,
+        soleSellers,
+      ).get("binary02-joobin-302z") ?? 0;
+    const hoard = (seller: (member: string) => string) =>
+      new Map(
+        MEMBERS.filter((m) => m !== "HaYeon").map((m) => [
+          collection(m, "302Z").slug,
+          seller(m),
+        ]),
+      );
+
+    it("gives them one vote, not five", () => {
+      assert.ok(expectedFor() > 200);
+      assert.ok(expectedFor(hoard(() => "0xhoarder")) < 60);
+    });
+
+    it("still counts five different sellers as five", () => {
+      near(expectedFor(hoard((m) => `0x${m}`)), expectedFor());
+    });
+  });
+
+  it("has nothing to say without priced peers", () => {
+    const lonely = collection("JooBin", "000Z", {
+      slug: "lonely",
+      season: "Atom01",
+      class: "Zero",
+    });
+    const expected = fitExpectedPrices(
+      [lonely],
+      new Map([["lonely", 200_000]]),
+      new Map(),
+    );
+    assert.equal(expected.has("lonely"), false);
+    assert.equal(fitExpectedPrices([lonely], new Map(), new Map()).size, 0);
+  });
+});
+
+describe("fair price", () => {
+  it("is the lowest ask with five sellers, whatever's expected", () => {
+    near(fairPrice({ floor: 30, sellers: 5, expected: 1.5 }), 30);
+    near(fairPrice({ floor: 30, sellers: 9, expected: 1.5 }), 30);
+  });
+
+  it("barely moves for one seller's $3,000 ask", () => {
+    near(fairPrice({ floor: 3000, sellers: 1, expected: 1.5 }), 2.07);
+  });
+
+  it("gets closer to the ask with each seller", () => {
+    const at = (sellers: number) =>
+      fairPrice({ floor: 10, sellers, expected: 3 }) ?? 0;
+    for (let n = 1; n < 5; n++) assert.ok(at(n) < at(n + 1));
+    assert.ok(at(1) > 3 && at(1) < 5);
+  });
+
+  it("never exceeds the lowest ask", () => {
+    for (let sellers = 0; sellers <= 6; sellers++) {
+      near(fairPrice({ floor: 2, sellers, expected: 50 }), 2);
+    }
+  });
+
+  it("needs three sellers when there's nothing to compare with", () => {
+    assert.equal(
+      fairPrice({ floor: 200_000, sellers: 2, expected: undefined }),
+      null,
+    );
+    near(fairPrice({ floor: 9, sellers: 3, expected: undefined }), 9);
+  });
+});
+
+describe("past price", () => {
+  const seoyeon = { priceNow: 2.5, floorNow: 2.5, sellersNow: 5 };
+
+  it("doubts a price one seller set", () => {
+    // SeoYeon Binary01 211A: a lone $10 ask, $2.50 a month later.
+    near(pastPrice({ ...seoyeon, floorThen: 10, sellersThen: 1 }), 3.3);
+  });
+
+  it("believes a move five sellers back at both ends", () => {
+    near(pastPrice({ ...seoyeon, floorThen: 10, sellersThen: 5 }), 10);
+  });
+
+  it("doubts rises as much as drops", () => {
+    const then = pastPrice({
+      priceNow: 10,
+      floorNow: 10,
+      sellersNow: 5,
+      floorThen: 2.5,
+      sellersThen: 1,
+    });
+    near(10 / then, 3.3 / 2.5);
+  });
+
+  it("doesn't move when only the seller count did", () => {
+    const then = pastPrice({
+      priceNow: 3.8,
+      floorNow: 10,
+      sellersNow: 1,
+      floorThen: 10,
+      sellersThen: 5,
+    });
+    near(then, 3.8);
+  });
+});
+
+describe("seller guesses", () => {
+  it("rise with listings and start at none", () => {
+    assert.equal(guessSellers(0), 0);
+    let last = 0;
+    for (let n = 1; n < 40; n++) {
+      assert.ok(guessSellers(n) >= last && guessSellers(n) <= n);
+      last = guessSellers(n);
+    }
+  });
+
+  it("assume a single ask when floor and median match", () => {
+    assert.equal(
+      guessPastSellers({ floorUsd: 10, medianUsd: 10, listingCount: 2 }),
+      1,
+    );
+    assert.equal(
+      guessPastSellers({ floorUsd: 5, medianUsd: 7.5, listingCount: 3 }),
+      2,
+    );
+  });
+
+  it("trust in fifths", () => {
+    assert.deepEqual([0, 1, 3, 5, 8].map(trustFor), [0, 0.2, 0.6, 1, 1]);
+  });
+});

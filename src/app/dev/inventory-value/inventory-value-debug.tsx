@@ -12,9 +12,14 @@ import type {
 } from "@/lib/inventory-value";
 
 const TIERS: { tier: ValueTier; label: string; hint: string }[] = [
-  { tier: "liquid", label: "Liquid", hint: "5+ listings with a priced floor" },
-  { tier: "thin", label: "Thin", hint: "2-4 listings" },
-  { tier: "few", label: "Few", hint: "1-2 listings, not counted in the total" },
+  { tier: "liquid", label: "Liquid", hint: "5+ sellers naming a price" },
+  { tier: "thin", label: "Thin", hint: "3-4 sellers" },
+  { tier: "few", label: "Few", hint: "1-2 sellers" },
+  {
+    tier: "unchecked",
+    label: "Unchecked",
+    hint: "has an ask; its sellers weren't looked up",
+  },
   { tier: "unpriced", label: "Unpriced", hint: "listed, but QYOP / no price" },
   { tier: "unlisted", label: "Unlisted", hint: "nobody is selling it" },
 ];
@@ -22,9 +27,7 @@ const TIERS: { tier: ValueTier; label: string; hint: string }[] = [
 /** Same hue as the tier's series in the chart; the label stays in text ink. */
 function TierBadge({ tier, label }: { tier: ValueTier; label?: string }) {
   const color =
-    tier === "liquid" || tier === "thin" || tier === "few"
-      ? SERIES[tier]
-      : "#6b6b6b";
+    tier === "unpriced" || tier === "unlisted" ? "#6b6b6b" : SERIES[tier];
   return (
     <span className="inline-flex items-center gap-1.5 rounded bg-muted px-1.5 py-0.5 text-xs">
       <span
@@ -97,7 +100,7 @@ export function InventoryValueDebug() {
           c.class.toLowerCase().includes(q)),
     );
     const by: Record<SortKey, (c: ValuedCollection) => number | string> = {
-      value: (c) => c.naiveValueUsd ?? -1,
+      value: (c) => c.valueUsd ?? -1,
       floor: (c) => c.floorUsd ?? -1,
       listings: (c) => c.listings,
       owned: (c) => c.owned,
@@ -264,6 +267,8 @@ export function InventoryValueDebug() {
                   <th className="p-2 text-right">Copies</th>
                   <th className="p-2 text-right">Listings</th>
                   <th className="p-2 text-right">Floor</th>
+                  <th className="p-2 text-right">Expected</th>
+                  <th className="p-2 text-right">Price</th>
                   <th className="p-2">Tier</th>
                   <th className="p-2 text-right">Value</th>
                 </tr>
@@ -306,6 +311,13 @@ export function InventoryValueDebug() {
                       </td>
                       <td className="p-2 text-right tabular-nums">
                         {c.listings || "—"}
+                        {c.sellers > 0 && (
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            ({c.sellersChecked ? "" : "~"}
+                            {c.sellers} {c.sellers === 1 ? "seller" : "sellers"}
+                            )
+                          </span>
+                        )}
                         {c.hasQyop && (
                           <span className="ml-1 text-xs text-muted-foreground">
                             +QYOP
@@ -315,16 +327,22 @@ export function InventoryValueDebug() {
                       <td className="p-2 text-right tabular-nums">
                         {usd(c.floorUsd)}
                       </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {usd(c.expectedUsd)}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {usd(c.priceUsd)}
+                      </td>
                       <td className="p-2">
                         <TierBadge tier={c.tier} />
                       </td>
                       <td className="p-2 text-right font-medium tabular-nums">
-                        {usd(c.naiveValueUsd)}
+                        {usd(c.valueUsd)}
                       </td>
                     </tr>
                     {open === c.collectionId && (
                       <tr className="border-t bg-muted/20">
-                        <td colSpan={10} className="p-3">
+                        <td colSpan={12} className="p-3">
                           {c.slug ? (
                             <Detail slug={c.slug} />
                           ) : (
