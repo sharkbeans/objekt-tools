@@ -15,8 +15,8 @@ import {
 import { useSession } from "@/lib/auth-client";
 import { sectionHref } from "@/lib/sections";
 
-const collectionPath = (nickname: string) =>
-  sectionHref(`/collection/${encodeURIComponent(nickname)}`, {
+const valuePath = (nickname: string) =>
+  sectionHref(`/collection/${encodeURIComponent(nickname)}?view=value`, {
     currentSection: "collect",
   });
 
@@ -46,7 +46,7 @@ export function ValuePrivacy({
   if (!session || !link) {
     const params = new URLSearchParams({
       nickname,
-      returnTo: collectionPath(nickname),
+      returnTo: valuePath(nickname),
     });
     return (
       <Link href={`/link?${params}`} className={quietLink}>
@@ -103,7 +103,7 @@ export function HiddenValue({ nickname }: { nickname: string }) {
       <p className="text-sm">Value hidden</p>
       {!isPending && !session && (
         <Link
-          href={`/sign-in?${new URLSearchParams({ returnTo: collectionPath(nickname) })}`}
+          href={`/sign-in?${new URLSearchParams({ returnTo: valuePath(nickname) })}`}
           className={quietLink}
         >
           Yours? Sign in

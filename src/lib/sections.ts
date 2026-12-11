@@ -8,7 +8,7 @@
 // single-host, path-based behavior.
 //
 // Collections are different: they live on the root host in every mode.
-// objekt.my/@nick is a collector's Objekts tab, /@nick/grids their Grids tab
+// objekt.my/@nick is a collector's Grids tab, /@nick/value their Value tab
 // and /@nick/<member> a member's grid, all served by the internal /collection
 // routes. collect.<domain> and grid.<domain> only redirect there now
 // (retiredHostRedirect). An objekt.my account's own card is /u/@nick.
@@ -64,11 +64,16 @@ const ROOT_ONLY_PREFIXES = [
 // Collection routes that aren't a nickname.
 const COLLECT_FIXED_SEGMENTS = new Set(["by-wallet"]);
 
-// A collector's Grids tab is /@nick/grids; internally it is the overview
-// with ?view=progress (PROGRESS_VIEW in owned-objekt-params.ts).
-const GRIDS_SEGMENT = "grids";
+// A collector's Value tab is /@nick/value; internally it is the overview
+// with ?view=value (VALUE_VIEW in owned-objekt-params.ts).
+const VALUE_SEGMENT = "value";
 const VIEW_PARAM = "view";
-const PROGRESS_VIEW = "progress";
+const VALUE_VIEW = "value";
+
+// Grids, now the default tab at /@nick, used to be /@nick/grids and
+// ?view=progress before that. Old links still open it.
+const OLD_GRIDS_SEGMENT = "grids";
+const OLD_GRIDS_VIEW = "progress";
 
 // Hosts that served collections before they moved to the root host.
 const RETIRED_COLLECTION_SUBS = ["collect", "grid"] as const;
@@ -220,8 +225,8 @@ function withQuery(path: string, params: URLSearchParams, hash = ""): string {
 }
 
 // Internal href (path plus any ?query#hash) → owning section and the href
-// its host serves. A collector's overview with ?view=progress is their Grids
-// tab, /@nick/grids.
+// its host serves. A collector's overview with ?view=value is their Value
+// tab, /@nick/value.
 function toExternalHref(
   internalHref: string,
 ): { section: SectionId; href: string } | null {
@@ -231,12 +236,12 @@ function toExternalHref(
   const handle = ext.section === "collect" ? atSegment(ext.path) : null;
   if (handle !== null && !handle.includes("/")) {
     const { params, hash } = splitSuffix(suffix);
-    if (params.get(VIEW_PARAM) === PROGRESS_VIEW) {
+    const view = params.get(VIEW_PARAM);
+    if (view === VALUE_VIEW || view === OLD_GRIDS_VIEW) {
       params.delete(VIEW_PARAM);
-      return {
-        section: ext.section,
-        href: withQuery(`${ext.path}/${GRIDS_SEGMENT}`, params, hash),
-      };
+      const path =
+        view === VALUE_VIEW ? `${ext.path}/${VALUE_SEGMENT}` : ext.path;
+      return { section: ext.section, href: withQuery(path, params, hash) };
     }
   }
   return { section: ext.section, href: `${ext.path}${suffix}` };
@@ -245,7 +250,7 @@ function toExternalHref(
 /**
  * How the root host serves a collection URL: the internal route that
  * "/@nick..." is rewritten onto, or where an old-form collection URL
- * (/collection/nick, /@nick?view=progress) now lives. Null for other paths.
+ * (/collection/nick, /@nick/grids) now lives. Null for other paths.
  */
 export function rootCollectionRoute(
   path: string,
@@ -257,10 +262,12 @@ export function rootCollectionRoute(
     if (!nick) return null;
     const params = new URLSearchParams(search);
     if (rest.length === 0) {
-      // Old Grids links carried ?view=progress; the tab has a path now.
-      if (params.get(VIEW_PARAM) === PROGRESS_VIEW) {
+      // Tabs are paths here, never ?view.
+      const view = params.get(VIEW_PARAM);
+      if (view === VALUE_VIEW || view === OLD_GRIDS_VIEW) {
         params.delete(VIEW_PARAM);
-        return { redirect: withQuery(`/@${nick}/${GRIDS_SEGMENT}`, params) };
+        const tab = view === VALUE_VIEW ? `/${VALUE_SEGMENT}` : "";
+        return { redirect: withQuery(`/@${nick}${tab}`, params) };
       }
       // Account cards once linked to /@0x... for a wallet with no
       // nickname; the collection resolves a wallet at by-wallet.
@@ -268,8 +275,12 @@ export function rootCollectionRoute(
         return { rewrite: `/collection/by-wallet/${nick}${search}` };
       }
     }
-    if (rest.length === 1 && rest[0] === GRIDS_SEGMENT) {
-      params.set(VIEW_PARAM, PROGRESS_VIEW);
+    if (rest.length === 1 && rest[0] === OLD_GRIDS_SEGMENT) {
+      params.delete(VIEW_PARAM);
+      return { redirect: withQuery(`/@${nick}`, params) };
+    }
+    if (rest.length === 1 && rest[0] === VALUE_SEGMENT) {
+      params.set(VIEW_PARAM, VALUE_VIEW);
       return { rewrite: withQuery(`/collection/${nick}`, params) };
     }
     return { rewrite: `/collection/${handle}${search}` };
@@ -317,23 +328,12 @@ export function retiredHostRedirect(
     internal = `/collection${path}`;
   }
 
-  // grid.<domain>/@nick showed that collector's grids: the Grids tab.
-  const params = new URLSearchParams(search);
-  const rest = matchBase(internal, "/collection") ?? "";
-  const segments = rest.split("/").slice(1);
-  if (
-    sub === "grid" &&
-    segments.length === 1 &&
-    !COLLECT_FIXED_SEGMENTS.has(segments[0] ?? "")
-  ) {
-    params.set(VIEW_PARAM, PROGRESS_VIEW);
-  }
-  return sectionAbsoluteUrl(withQuery(internal, params));
+  return sectionAbsoluteUrl(`${internal}${search}`);
 }
 
 // The one link helper components use. Call sites always write the INTERNAL
 // path form ("/list/abc", "/collection/nick"); this emits the right shape:
-//  - a collection path → its root-host form ("/@nick", "/@nick/grids"), in
+//  - a collection path → its root-host form ("/@nick", "/@nick/value"), in
 //    every mode
 //  - subdomains disabled → any other internal path, unchanged
 //  - path owned by the host being rendered → clean relative path ("/new") so

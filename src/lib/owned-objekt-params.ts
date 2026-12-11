@@ -319,25 +319,25 @@ function parsePositiveInt(value: string | null, fallback: number, max: number) {
   return Math.min(parsed, max);
 }
 
-// A collector's page has two tabs. Value is the default (objekt.my/@nick);
-// Grids is /@nick/grids, which the proxy serves as the overview with
-// `?view=progress`, and keeps nothing else. Value replaced the Objekts tab,
-// so an old ?view=objekts link opens Value.
-export type CollectionView = "value" | "progress";
-export const PROGRESS_VIEW = "progress";
+// A collector's page has two tabs. Grids is the default (objekt.my/@nick);
+// Value is /@nick/value, which the proxy serves as the overview with
+// `?view=value`, and keeps nothing else.
+export type CollectionView = "progress" | "value";
+export const VALUE_VIEW = "value";
 
 /**
- * The tab a collection URL opens. The browser sees /@nick/grids; a server
- * render of the rewritten request may see ?view=progress instead, so both
+ * The tab a collection URL opens. The browser sees /@nick/value; a server
+ * render of the rewritten request may see ?view=value instead, so both
  * count, and the two always agree.
  */
 export function collectionView(
   pathname: string,
   params: URLSearchParams,
 ): CollectionView {
-  return /\/grids\/?$/.test(pathname) || params.get("view") === PROGRESS_VIEW
-    ? "progress"
-    : "value";
+  return /^\/(?:@|%40)[^/]+\/value\/?$/.test(pathname) ||
+    params.get("view") === VALUE_VIEW
+    ? "value"
+    : "progress";
 }
 
 /**
@@ -352,6 +352,11 @@ export function objektsTabUrlSearch(
   queryString: string,
 ): string | null {
   const params = new URLSearchParams(current.search);
-  if (collectionView(current.pathname, params) === "progress") return null;
+  if (
+    /\/grids\/?$/.test(current.pathname) ||
+    params.get("view") === "progress"
+  ) {
+    return null;
+  }
   return params.toString() === queryString ? null : queryString;
 }

@@ -134,9 +134,6 @@ export function ProfileClient({
   const collectionHref = sectionHref(
     `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}`,
   );
-  const progressHref = sectionHref(
-    `/collection/${encodeURIComponent(profile.nickname ?? profile.address)}?view=progress`,
-  );
   const profilePath = `/u/@${encodeURIComponent(displayName)}`;
   const linkHref = `/link?nickname=${encodeURIComponent(
     displayName,
@@ -257,14 +254,6 @@ export function ProfileClient({
                   <ExternalLink className="h-4 w-4" />
                 </Link>
               </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="w-full sm:w-auto"
-              >
-                <Link href={progressHref}>Grid progress</Link>
-              </Button>
             </div>
           ) : (
             <div className="space-y-3">
@@ -283,14 +272,6 @@ export function ProfileClient({
                       View Collection & Grid
                       <ExternalLink className="h-4 w-4" />
                     </Link>
-                  </Button>
-                  <Button
-                    asChild
-                    size="lg"
-                    variant="outline"
-                    className="w-full sm:w-auto"
-                  >
-                    <Link href={progressHref}>Grid progress</Link>
                   </Button>
                 </div>
               </div>

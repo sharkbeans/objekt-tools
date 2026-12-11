@@ -1,7 +1,7 @@
 # Inventory value
 
 What a Cosmo wallet is worth, priced from WTS listings on objekt.top. It's the
-**Value** tab on a collector's page (`/@nick`).
+**Value** tab on a collector's page (`/@nick/value`).
 
 This is the reference for how it works and how to change it. If you change how
 prices work, update this file in the same commit.

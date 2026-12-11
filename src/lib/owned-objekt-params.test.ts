@@ -159,15 +159,18 @@ describe("seasonRank", () => {
 });
 
 describe("collection page tabs", () => {
-  it("opens Value unless the URL asks for Progress", () => {
+  it("opens Grids unless the URL asks for Value", () => {
     const view = (pathname: string, query: string) =>
       collectionView(pathname, new URLSearchParams(query));
-    assert.equal(view("/@nick", ""), "value");
-    // Value replaced the Objekts tab; old links still land on it.
-    assert.equal(view("/@nick", "view=objekts&q=jw"), "value");
-    // The browser shows /@nick/grids; the server sees the rewrite's param.
-    assert.equal(view("/@nick/grids", ""), "progress");
-    assert.equal(view("/collection/nick", "view=progress"), "progress");
+    assert.equal(view("/@nick", ""), "progress");
+    assert.equal(view("/@nick", "view=objekts&q=jw"), "progress");
+    // The browser shows /@nick/value; the server sees the rewrite's param.
+    assert.equal(view("/@nick/value", ""), "value");
+    assert.equal(view("/%40nick/value", ""), "value");
+    assert.equal(view("/collection/nick", "view=value"), "value");
+    // Somebody whose nickname is "value".
+    assert.equal(view("/@value", ""), "progress");
+    assert.equal(view("/collection/value", ""), "progress");
   });
 
   const at = (pathname: string, search = "") => ({ pathname, search });
