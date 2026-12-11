@@ -85,6 +85,10 @@ const profileUrl = (c: ValuedCollection, nickname: string) =>
 const tradeUrl = (slug: string) =>
   `https://objekt.top/trade?${new URLSearchParams({ slug })}`;
 
+/** Where the objekt came from, and each copy's history. */
+const apolloUrl = (slug: string) =>
+  `https://apollo.cafe/?${new URLSearchParams({ id: slug })}`;
+
 const detailCache = new Map<string, Promise<CollectionMarketDetail>>();
 
 function fetchDetail(slug: string) {
@@ -172,7 +176,7 @@ function CollectionDetail({
             <img
               src={c.frontImage || c.thumbnailImage}
               alt={shortName(c)}
-              className="aspect-[5.5/8.5] w-28 shrink-0 rounded-[6px] object-cover sm:w-36"
+              className="aspect-[5.5/8.5] w-28 shrink-0 self-start rounded-[6px] object-cover sm:w-36"
             />
             <div className="min-w-0 flex-1 space-y-3">
               <div className="space-y-1 pr-6">
@@ -188,7 +192,7 @@ function CollectionDetail({
                   {tierHint(c)}
                 </p>
               </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-[repeat(3,auto)] sm:justify-start sm:gap-x-6">
+              <dl className="flex flex-wrap gap-x-4 gap-y-2 text-sm sm:gap-x-6">
                 <Fact
                   k={c.counted ? "Total value" : "Not counted"}
                   v={
@@ -217,6 +221,18 @@ function CollectionDetail({
                   sub="transferable"
                 />
               </dl>
+              {c.slug && (
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={apolloUrl(c.slug)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View on Apollo
+                    <ExternalLinkIcon />
+                  </a>
+                </Button>
+              )}
             </div>
           </div>
 
