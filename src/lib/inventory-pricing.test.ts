@@ -349,6 +349,31 @@ describe("rare objekts", () => {
     it("stay as they were when they aren't rare", () => {
       near(priceOf(800, 800), 30);
     });
+
+    // SooMin Binary01 318Z: one seller asks $350 for SooMin's 321Z, but
+    // similar objekts of other members' are about $130.
+    describe("with similar ones of other members'", () => {
+      const wanted = double("316Z");
+      const at = (members: string[]) => {
+        const similar = members.map((m) => collection(m, "316Z"));
+        const all = [...doubles, ...similar];
+        return followMembers(
+          all,
+          new Map([
+            ["double-317Z", 350],
+            ...similar.map((c) => [c.slug, 130]),
+          ] as [string, number][]),
+          new Map(all.map((c) => [c.slug, 19])),
+          new Map(all.map((c) => [c.slug, 130])),
+        ).get(wanted.slug);
+      };
+
+      it("go by those first", () => {
+        near(at(["JooBin", "YooYeon", "Nien"]), 130);
+        // SeoYeon's 317Z is similar too, so two more would be enough.
+        near(at(["JooBin"]), 350);
+      });
+    });
   });
 });
 

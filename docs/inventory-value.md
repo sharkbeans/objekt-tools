@@ -43,7 +43,8 @@ counts at full price, and a low serial adds nothing.
 |---|---|---|
 | A floor, 5+ sellers | The floor | `fairPrice` |
 | A floor, 1–4 sellers | Between the floor and the expected price | `fairPrice` |
-| No floor, rare (or a Premier) | The expected price, following the same member's others | `followMembers` |
+| No floor, Premier | The expected price, following the same member's others | `followMembers` |
+| No floor, rare | The expected price. Follows the member only with under 3 similar ones to go by | `followMembers` |
 | No floor, 250–999 minted | The expected price | `fitExpectedPrices` |
 | No floor, common | The flat for its season and class | `flatPrices` |
 | Nothing similar to go by | Not counted | |
@@ -92,11 +93,18 @@ ordinary objekts with 549 copies.
 
 To treat another class this way, add it to `PRIZED_CLASSES`.
 
-### Rare objekts: follow the member
+### Following the member
 
-Members differ in popularity, and it shows most on rare objekts. So the expected
-price of a rare objekt, or any Premier, follows what that member's others of the
-same class ask:
+Members differ in popularity, and it shows most on Premiers. So a Premier's
+expected price follows what that member's others of the same class ask.
+
+**Other rare objekts go by similar ones first:** the same season, class, rarity
+group and digital or physical, whoever the member. Only when fewer than 3 of
+those have a floor (`SIMILAR_ENOUGH`) do they follow the member instead. A
+member's others are often one seller asking a lot: SooMin's Binary01 321Z at
+$350 made the 318Z $388, when similar ones put it at $129.
+
+Where the member is followed, it goes by:
 
 1. **Same member, same season.** SeoYeon Binary02 401 prices SeoYeon Binary02
    402. Counts in full.
@@ -116,7 +124,7 @@ With several to go by, it takes their median. Two details:
   worth 1.3× what's expected of a 402. Copying prices straight across was off
   by 9× for Doubles, since a member's Doubles run from 40 copies to 10,000.
 
-One listing can't move it more than 3× either way. Seasons are put in order by
+The member's others can't move it more than 3× either way. Seasons are put in order by
 when their objekts came out, so a new season needs no changes.
 
 ### Common objekts: the flat
@@ -161,6 +169,7 @@ Real ones from 2026-12-11. For any objekt:
 | JooBin Binary02 317Z | 603 | $3,000 | 1 | $2.25 | One silly listing. Others ask $1.50; the floor is cut to $7.50 and counts 25% |
 | SeoYeon Atom02 401A | 549 | $80 | 1 | $78 | A Premier, and similar ones ask $77 |
 | SeoYeon Binary02 402Z | 63 | none | 0 | ~$100 | What Binary02 Premiers ask. SeoYeon's one priced Premier is the 401A above, but 549 copies is too many to compare with 63 |
+| SooMin Binary01 318Z | 19 | none | 0 | ~$129 | What digital Binary01 Doubles under 20 minted go for. SooMin's 321Z at $350 isn't used |
 | SeoYeon Divine01 205Z | 1,867 | $2 | 8 | $2 | 5+ sellers, so the floor |
 | Kaede Binary01 217A | 1,733 | none | 0 | ~$2.50 | Common, so the Binary01 Special flat |
 
@@ -174,7 +183,8 @@ Real ones from 2026-12-11. For any objekt:
 |---|---|---|
 | `FULL_TRUST_SELLERS` | 5 | Sellers at which the price is simply the floor |
 | `CLIP` | 5 | With 1–2 sellers, the floor is cut to this many × expected |
-| `MEMBER_PRICED_COPIES` | 250 | Under this many minted, follow the member |
+| `SIMILAR_ENOUGH` | 3 | With this many similar ones priced, a rare objekt doesn't follow the member |
+| `MEMBER_PRICED_COPIES` | 250 | From this many minted, never follow the member (Premiers do) |
 | `SIMILAR_COPIES` | 2.5 | How alike two mint counts must be to compare |
 | `MEMBER_CAP` | 3 | The most that following the member can move a price |
 | `PRIZED_CLASSES` | Premier | Classes compared only with themselves |
@@ -218,7 +228,7 @@ Real ones from 2026-12-11. For any objekt:
 |---|---|
 | See why an objekt costs what it does | `npm run inventory:check -- <slug>` |
 | Treat another class like Premiers | Add it to `PRIZED_CLASSES` |
-| Make more objekts follow the member | Raise `MEMBER_PRICED_COPIES` |
+| Make more objekts follow the member | Raise `SIMILAR_ENOUGH` (other rare ones) or `MEMBER_PRICED_COPIES` (more common ones) |
 | Trust a neighbouring season more | The `weight` line in `followMembers` |
 | Make the flat higher | Raise `FLAT_SHARE`. 0.5 is closest to real floors |
 | Give the flat to fewer objekts | Raise `COMMON_COPIES` |
@@ -245,11 +255,11 @@ asking prices. Both checks are from 2026-12-11.
 | | Tested | Typically off by | Worst tenth | Total (1 = right) |
 |---|---|---|---|---|
 | Premier | 33 | 1.13× | 1.33× | 1.01 |
-| Under 50 minted | 90 | 1.32× | 3.62× | 0.75 |
-| 50–99 | 231 | 1.22× | 2.30× | 1.00 |
-| 100–249 | 1,269 | 1.18× | 1.76× | 0.92 |
+| Under 50 minted | 90 | 1.42× | 2.87× | 0.76 |
+| 50–99 | 231 | 1.25× | 2.57× | 0.95 |
+| 100–249 | 1,274 | 1.19× | 1.94× | 0.88 |
 | 250–999 | 4,401 | 1.09× | 1.66× | 0.78 |
-| 1,000+ | 5,444 | 1.26× | 2.17× | 0.68 |
+| 1,000+ | 5,443 | 1.26× | 2.17× | 0.68 |
 
 - **1,000+ is low on purpose.** The flat is the cheapest going price, not
   a typical one.
@@ -264,14 +274,16 @@ asking prices. Both checks are from 2026-12-11.
 | `FLAT_SHARE` 0 (the very cheapest) | 1,000+ | 1.87× / 3.34× / 0.51 |
 | `FLAT_SHARE` 0.5 (the middle) | 1,000+ | 1.09× / 2.00× / 0.94 |
 | No flat, just the expected price | 1,000+ | 1.09× / 1.68× / 0.93 |
-| As it is | Under 50 | 1.32× / 3.62× / 0.76 |
-| No 2.5× limit (`SIMILAR_COPIES`) | Under 50 | 1.39× / 2.91× / 0.72 |
-| Only Premiers follow the member | Under 50 | 1.39× / 2.74× / 0.73 |
-| As it is | 100–249 | 1.18× / 1.76× / 0.92 |
-| Only Premiers follow the member | 100–249 | 1.19× / 1.92× / 0.89 |
+| As it is | Under 50 | 1.42× / 2.87× / 0.76 |
+| All rare ones follow the member | Under 50 | 1.32× / 3.62× / 0.78 |
+| As it is | 50–99 | 1.25× / 2.57× / 0.95 |
+| All rare ones follow the member | 50–99 | 1.22× / 2.36× / 1.00 |
+| As it is | 100–249 | 1.19× / 1.94× / 0.88 |
+| All rare ones follow the member | 100–249 | 1.19× / 1.77× / 0.92 |
 
-So following the member makes most rare prices closer, but the worst ones under
-50 minted further off. For Premiers it hardly matters yet: only 33 have a
+Following the member for all rare ones guesses their listings a little better.
+But this can't say if listings are inflated, as listings are what it's scored
+on: whatever trusts a lone listing more does better here. For Premiers it hardly matters yet: only 33 have a
 floor, so there's rarely another of the same member's to follow.
 
 **Few sellers**, by taking collections with 5+ sellers and keeping only some:
@@ -286,14 +298,13 @@ floor, so there's rarely another of the same member's to follow.
 | | Value |
 |---|---|
 | High activity | $37,133 |
-| Medium activity | $27,290 |
-| Low activity, with a floor | $28,413 |
-| Low activity, estimates | $36,979 |
-| **Total** | **$129,815** |
-| Floor × copies, with no pricing rules | $300,025 |
+| Medium activity | $27,280 |
+| Low activity, with a floor | $27,983 |
+| Low activity, estimates | $33,996 |
+| **Total** | **$126,392** |
+| Floor × copies, with no pricing rules | $299,905 |
 
-$30,172 of the estimates is objekts under 100 minted, and about $9,900 of it
-under 20. Before rare objekts counted, the total was $98,595.
+$27,544 of the estimates is objekts under 100 minted, and $8,661 of it under 20. Before rare objekts counted, the total was $98,595.
 
 **Where it's weak**
 
@@ -512,7 +523,8 @@ As of 2026-12-11. Add a dated row when one changes.
 | Every copy counts at full price | Sellers with many copies don't ask less, so a discount would be a guess |
 | Lists show one copy's price | "−$384" for 384 copies read as one objekt losing $384 |
 | Count objekts with no floor | The community agrees on most of their prices. They used to be shown apart |
-| Count rare ones too | They were left out as unguessable, but estimates turned out fairly close. $30k of the sample wallet's $130k |
+| Count rare ones too | They were left out as unguessable, but estimates turned out fairly close. $28k of the sample wallet's $126k |
+| Rare ones go by similar objekts before the member's own | A member's other rare objekt is often one inflated listing. SooMin Binary01 318Z read $388 and is now $129. Premiers still follow the member |
 | Physical objekts have no under-20 group | SeoYeon Binary01 116A (19 scanned) read $197 and 111A (20) $17, though they're one series. That group's prices are nearly all digital Doubles at $150+ |
 | Premiers apart | Their value doesn't follow how many are minted |
 | Common ones at the flat | Nobody pays extra for serial #100 of 12,340 |

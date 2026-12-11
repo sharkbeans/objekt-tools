@@ -16,7 +16,7 @@ const CLIP_BELOW_SELLERS = 3;
 export const CLIP = 5;
 /** Under this many copies minted, prices are another world; see scarcity. */
 export const RARE_COPIES = 100;
-/** Under this many, the member's other rare objekts say what it goes for. */
+/** Under this many, the member's others can say what it goes for. */
 export const MEMBER_PRICED_COPIES = 250;
 /** From this many, one nobody sells is worth its season and class's flat. */
 export const COMMON_COPIES = 1000;
@@ -89,6 +89,10 @@ type Effect = {
   damp: number;
 };
 
+/** The objekts most like this one, whoever the member: see EFFECTS. */
+const similarKey = (c: PricingCollection, band: string) =>
+  `${c.artist}|${c.season}|${c.class}|${c.onOffline}|${band}`;
+
 // Coarse to fine. Each explains what's left over after all the others.
 const EFFECTS: Effect[] = [
   { key: (c, b) => `${c.artist}|${b}`, min: 5, damp: 0 },
@@ -100,7 +104,7 @@ const EFFECTS: Effect[] = [
     damp: 2,
   },
   {
-    key: (c, b) => `${c.artist}|${c.season}|${c.class}|${c.onOffline}|${b}`,
+    key: similarKey,
     min: 3,
     damp: 2,
   },
@@ -245,6 +249,8 @@ export function fitExpectedPrices(
 const SIMILAR_COPIES = 2.5;
 /** Most that a member's other objekts can move an expected price. */
 const MEMBER_CAP = 3;
+/** With this many similar objekts priced, the member's others aren't needed. */
+const SIMILAR_ENOUGH = 3;
 
 /** Each artist's seasons, oldest first, by when their objekts came out. */
 function seasonOrder(
@@ -275,8 +281,11 @@ function seasonOrder(
 }
 
 /**
- * Expected prices, with rare objekts following what the same member's others
- * of that class go for: a popular member's Premier is dearer than the rest.
+ * Expected prices, with Premiers following what the same member's others go
+ * for: a popular member's is dearer than the rest. So do other rare objekts,
+ * but only those with too few similar ones priced to go by, since a member's
+ * others are often a single seller asking a lot.
+ *
  * First the ones from the same season, else from the seasons either side,
  * which count half. They're compared by how far each is from its own
  * expected price, so a 60-copy objekt isn't priced like a 120-copy one.
@@ -303,6 +312,14 @@ export function followMembers(
     if (list) list.push(entry);
     else asked.set(key(c, season), [entry]);
   }
+  // How many of each group of similar objekts are priced.
+  const similar = new Map<string, number>();
+  const similarTo = (c: PricingCollection) =>
+    similarKey(c, scarcity(copies.get(c.slug), c.onOffline));
+  for (const c of collections) {
+    if (!floors.get(c.slug)) continue;
+    similar.set(similarTo(c), (similar.get(similarTo(c)) ?? 0) + 1);
+  }
   const result = new Map(expected);
   const cap = Math.log(MEMBER_CAP);
   for (const c of collections) {
@@ -310,7 +327,11 @@ export function followMembers(
     const minted = copies.get(c.slug);
     const season = place(c);
     if (!usual || !minted || season === undefined) continue;
-    if (minted >= MEMBER_PRICED_COPIES && !isPrized(c)) continue;
+    if (!isPrized(c)) {
+      if (minted >= MEMBER_PRICED_COPIES) continue;
+      const own = floors.get(c.slug) ? 1 : 0;
+      if ((similar.get(similarTo(c)) ?? 0) - own >= SIMILAR_ENOUGH) continue;
+    }
     const others = (seasons: number[]) =>
       seasons.flatMap((at) =>
         (asked.get(key(c, at)) ?? []).flatMap(({ slug, off }) => {
