@@ -119,14 +119,26 @@ says how many.
 
 A copy's price blends two things (`fairPrice`):
 
-- **Its own lowest ask**, weighted 20% per seller naming a price. With 5+
-  sellers it's the price outright.
+- **Its own lowest ask**, as far as it's trusted (`trustFor`, below).
 - **Its expected price**, what similar objekts ask, for the rest.
+
+| Copies minted | 1 seller | 2 | 3 | 4 | 5+ |
+|---|---|---|---|---|---|
+| Under 100 | 33% | 50% | 73% | 89% | 100% |
+| 100–999 | 25% | 40% | 67% | 86% | 100% |
+| 1,000+ | 5% | 10% | 42% | 72% | 100% |
+
+It's the credibility formula insurers use, sellers ÷ (sellers + K). K comes
+from how far one seller's ask above the expected price says the others ask
+more too: about a quarter of the way for rarer objekts, almost none for common
+ones. From 3 sellers it's raised to reach 100% at 5, where the price becomes
+simply the lowest ask: lower trust there would only move totals 1–3%, and a
+price everyone can see on objekt.top is easier to believe.
 
 The blend is geometric (prices scale by multiples, not dollars). With under 3
 sellers the ask is first clipped to 5× the expected price. The result is never
 above the lowest ask, since nobody pays more than the cheapest copy. So a lone
-$3,000 ask on a $1.50 objekt counts as about $2.07.
+$3,000 ask on a $1.50 objekt counts as $1.60–2.60.
 
 Objekts nobody asks a price for aren't in the total. They're shown apart,
 estimated at their expected price, except those with under 100 copies minted
@@ -139,7 +151,9 @@ up 83% of one wallet's $38.8k estimate, which is $6.8k without them.
 `fitExpectedPrices` fits log prices on every priced collection: scarcity band
 (copies minted), class, season, online/offline, member and collection number,
 additively, with medians (Tukey's median polish) so wild asks can't bend it.
-A group needs 3+ priced collections to count, and all those whose only
+A collection's vote counts once per seller naming a price, up to 5: a lone
+ask is usually dearer than five sellers' lowest, so without this expected
+prices ran ~13% high. A group needs 3+ priced collections to count, and all those whose only
 seller is the same person share one vote, at their median. That's checked for
 collections under 100 copies, where one person often sells a drop's every
 member: one seller alone set 4 of Cream01 302Z's 5 prices, which put YooYeon's
@@ -172,7 +186,7 @@ returns a whole one (`market-sellers.ts`):
 From nothing that's ~730 requests and 2 MB; afterwards ~550, at most every 6
 hours, however many wallets are valued. It runs in the background 4 at a time,
 gives up after 20 failures, and is kept in Redis
-(`inventory-value:market-sellers:v1`) so restarts don't rescan. Only the very
+(`inventory-value:market-sellers:v2`) so restarts don't rescan. Only the very
 first scan makes a page wait, up to 20s. Checked against live `/listings`: the
 seller count was right for 150 of 150 collections.
 
@@ -197,8 +211,8 @@ real lowest ask ("typical / worst tenth" is how many times off):
 
 | | 1 seller | 2 sellers | 3 sellers |
 |---|---|---|---|
-| Lowest ask alone | 1.33× / 2.63× | 1.14× / 1.95× | 1.00× / 1.50× |
-| The blend | 1.10× / 1.59× | 1.11× / 1.50× | 1.00× / 1.43× |
+| Lowest ask alone | 1.33× / 2.50× | 1.07× / 1.78× | 1.00× / 1.50× |
+| The blend | 1.04× / 1.50× | 1.03× / 1.44× | 1.00× / 1.36× |
 
 Always taking the lower of the ask and the expected price scored slightly
 better still, but could never show that an objekt is really worth more than
@@ -206,13 +220,17 @@ its group. There are no sales to test against, only other asks.
 
 ### Where it's weak
 
-- **One seller can still pull a price down.** The lowest ask is an upper
-  limit, so one undercutter sets it. In late November 2026 one seller did that
-  across many collections: SeoYeon Divine01 205Z went $3 → $2 while its median
-  stayed $5, worth −$384 to a wallet holding 384.
 - **One seller listing a whole drop** across members can raise its expected
   price, over 100 copies (under that, they get one vote).
 - A premium objekt with 1–2 sellers is undervalued until more list it.
+
+One undercutter setting the price looks like a weakness but isn't: of 130
+sudden drops in a lowest ask, 76% were still there or lower two weeks later.
+
+Tried, and no better: more or finer groups in the fit (member × class, × season
+or × scarcity), adjusting for sellers who always ask high, a premium for low
+serials (only #1 asks more, and 8 sellers is too few to say how much), and
+leaving out copies that can't be sent.
 
 The first version (December 2026) counted collections with 3+ listings at
 their floor, capped at 20× similar ones. It failed because listings without a
@@ -223,9 +241,9 @@ price counted, so one ask could pass as 28.
 The wallet's value per day: each collection's price that day × copies owned
 today. A past price is **today's price, moved by how far the floor has moved
 since, as far as the sellers back it** (`pastPrice`): the ratio of the two
-floors to the power of the trust (the thinner day's sellers / 5), clipped to
-5× either way under 3 sellers. So one seller's $10 ask that became five
-sellers at $2.50 reads as $3.30 → $2.50, and an ask that only gains sellers
+floors to the power of the trust (`trustFor`, on the thinner day's sellers),
+clipped to 5× either way under 3 sellers. So one seller's $10 ask for an objekt
+with 500 copies that became five sellers at $2.50 reads as $3.54 → $2.50, and an ask that only gains sellers
 doesn't move. This is an estimate: objekt.top records a day's floor, median
 and listing count, so a day's sellers are guessed (`guessPastSellers`). Their
 database also keeps a `pricedCount` per day that the API doesn't return;

@@ -36,6 +36,22 @@ const median = (values: number[]) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
+/** The median when some values count more than others. */
+function weightedMedian(values: readonly { value: number; weight: number }[]) {
+  const sorted = [...values].sort((a, b) => a.value - b.value);
+  const half = sorted.reduce((sum, v) => sum + v.weight, 0) / 2;
+  let below = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    below += sorted[i].weight;
+    // Exactly half on each side: between the two, as for a plain median.
+    if (below === half && i + 1 < sorted.length) {
+      return (sorted[i].value + sorted[i + 1].value) / 2;
+    }
+    if (below >= half) return sorted[i].value;
+  }
+  return 0;
+}
+
 /**
  * Scarcity band from copies minted. Under 100 copies prices are another
  * world: Cream01 302Z asks $60-620 for the members with ~40 copies and $2
@@ -87,23 +103,30 @@ const EFFECTS: Effect[] = [
 const ANCHORS = [1, 2, 3, 4];
 const ROUNDS = 4;
 
-/** A priced collection's say in a group, and who sells it if only one does. */
-type Vote = { rest: number; seller: string | undefined };
+/** A priced collection's say in a group. */
+type Vote = {
+  value: number;
+  weight: number;
+  /** Its seller, when all of theirs share one vote. */
+  seller: string | undefined;
+};
 
 /** Votes with each sole seller's merged into one, at their median. */
-function onePerSeller(list: readonly Vote[]): number[] {
-  const votes: number[] = [];
+function onePerSeller(list: readonly Vote[]): Vote[] {
+  const votes: Vote[] = [];
   const bySeller = new Map<string, number[]>();
-  for (const { rest, seller } of list) {
-    if (seller === undefined) {
-      votes.push(rest);
+  for (const vote of list) {
+    if (vote.seller === undefined) {
+      votes.push(vote);
       continue;
     }
-    const theirs = bySeller.get(seller);
-    if (theirs) theirs.push(rest);
-    else bySeller.set(seller, [rest]);
+    const theirs = bySeller.get(vote.seller);
+    if (theirs) theirs.push(vote.value);
+    else bySeller.set(vote.seller, [vote.value]);
   }
-  for (const theirs of bySeller.values()) votes.push(median(theirs));
+  for (const [seller, theirs] of bySeller) {
+    votes.push({ value: median(theirs), weight: 1, seller });
+  }
   return votes;
 }
 
@@ -114,16 +137,23 @@ function onePerSeller(list: readonly Vote[]): number[] {
  * wild asks can't bend it (Tukey's median polish). Covers collections nobody
  * sells, too. Left out: those whose class and season have no priced peers.
  *
- * Each collection has one vote in its groups, except that all those with the
- * same only seller (`soleSellers`, by slug) share one. Rare drops are often
- * one person's asks for several members, which would otherwise back each
- * other up.
+ * A collection's vote in its groups counts once per seller naming a price
+ * (`sellers`, by slug), up to FULL_TRUST_SELLERS: a lone ask is usually
+ * dearer than five sellers' lowest. And all those with the same only seller
+ * (`soleSellers`, by slug) share one vote. Rare drops are often one person's
+ * asks for several members, which would otherwise back each other up.
  */
 export function fitExpectedPrices(
   collections: readonly PricingCollection[],
   floors: ReadonlyMap<string, number>,
   copies: ReadonlyMap<string, number>,
-  soleSellers: ReadonlyMap<string, string> = new Map(),
+  {
+    sellers,
+    soleSellers,
+  }: {
+    sellers?: ReadonlyMap<string, number>;
+    soleSellers?: ReadonlyMap<string, string>;
+  } = {},
 ): Map<string, number> {
   const rows = collections.map((c) => {
     const band = scarcity(copies.get(c.slug));
@@ -131,7 +161,11 @@ export function fitExpectedPrices(
     return {
       slug: c.slug,
       keys: EFFECTS.map((e) => e.key(c, band)),
-      seller: soleSellers.get(c.slug),
+      weight: Math.min(
+        FULL_TRUST_SELLERS,
+        Math.max(1, sellers?.get(c.slug) ?? 1),
+      ),
+      seller: soleSellers?.get(c.slug),
       log: floor !== undefined && floor > 0 ? Math.log(floor) : null,
     };
   });
@@ -144,12 +178,12 @@ export function fitExpectedPrices(
     EFFECTS.forEach((effect, i) => {
       const leftovers = new Map<string, Vote[]>();
       for (const row of priced) {
-        let rest = (row.log as number) - base;
+        let value = (row.log as number) - base;
         for (let j = 0; j < effects.length; j++) {
-          if (j !== i) rest -= effects[j].get(row.keys[j]) ?? 0;
+          if (j !== i) value -= effects[j].get(row.keys[j]) ?? 0;
         }
         const list = leftovers.get(row.keys[i]);
-        const vote = { rest, seller: row.seller };
+        const vote = { value, weight: row.weight, seller: row.seller };
         if (list) list.push(vote);
         else leftovers.set(row.keys[i], [vote]);
       }
@@ -159,7 +193,7 @@ export function fitExpectedPrices(
         if (votes.length < effect.min) continue;
         next.set(
           key,
-          (median(votes) * votes.length) / (votes.length + effect.damp),
+          (weightedMedian(votes) * votes.length) / (votes.length + effect.damp),
         );
       }
       effects[i] = next;
@@ -178,9 +212,31 @@ export function fitExpectedPrices(
   return expected;
 }
 
-/** How far a collection's own asks are trusted: 20% per seller, up to all. */
-export const trustFor = (sellers: number) =>
-  Math.min(1, Math.max(0, sellers) / FULL_TRUST_SELLERS);
+/**
+ * Sellers it takes to trust their lowest ask as much as the expected price.
+ * The rarer an objekt, the more the real price differs from what's expected;
+ * for a common one, a few sellers far off it are mostly just asking a lot.
+ */
+function sellersForHalfTrust(copies: number | undefined): number {
+  const band = scarcity(copies);
+  if (band === "4") return 19;
+  if (band === "0" || band === "1") return 2;
+  return 3;
+}
+
+/**
+ * How far (0-1) a collection's own lowest ask is trusted over its expected
+ * price, from the sellers naming a price and the copies minted. From three
+ * sellers it's raised to reach 1 at FULL_TRUST_SELLERS, so that the price is
+ * then simply the lowest ask.
+ */
+export function trustFor(sellers: number, copies: number | undefined): number {
+  if (sellers <= 0) return 0;
+  const trust = sellers / (sellers + sellersForHalfTrust(copies));
+  const from = CLIP_BELOW_SELLERS - 1;
+  const raised = (sellers - from) / (FULL_TRUST_SELLERS - from);
+  return trust + (1 - trust) * Math.min(1, Math.max(0, raised));
+}
 
 /**
  * A copy's price: the lowest ask, pulled toward the expected price when few
@@ -191,16 +247,19 @@ export const trustFor = (sellers: number) =>
 export function fairPrice({
   floor,
   sellers,
+  copies,
   expected,
 }: {
   floor: number;
   sellers: number;
+  /** Copies minted. */
+  copies: number | undefined;
   expected: number | undefined;
 }): number | null {
   if (expected === undefined) {
     return sellers >= CLIP_BELOW_SELLERS ? floor : null;
   }
-  const trust = trustFor(sellers);
+  const trust = trustFor(sellers, copies);
   const ask =
     sellers < CLIP_BELOW_SELLERS ? Math.min(floor, expected * CLIP) : floor;
   return Math.min(floor, ask ** trust * expected ** (1 - trust));
@@ -247,12 +306,14 @@ export function pastPrice({
   sellersNow,
   floorThen,
   sellersThen,
+  copies,
 }: {
   priceNow: number;
   floorNow: number;
   sellersNow: number;
   floorThen: number;
   sellersThen: number;
+  copies: number | undefined;
 }): number {
   if (floorNow <= 0 || floorThen <= 0) return priceNow;
   const sellers = Math.min(sellersNow, sellersThen);
@@ -260,5 +321,5 @@ export function pastPrice({
   if (sellers < CLIP_BELOW_SELLERS) {
     ratio = Math.min(CLIP, Math.max(1 / CLIP, ratio));
   }
-  return priceNow * ratio ** trustFor(sellers);
+  return priceNow * ratio ** trustFor(sellers, copies);
 }

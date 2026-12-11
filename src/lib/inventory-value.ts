@@ -114,7 +114,12 @@ async function getSnapshot(): Promise<Snapshot> {
             ),
           ),
           copiesBySlug,
-          soleSellers,
+          {
+            sellers: new Map(
+              [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
+            ),
+            soleSellers,
+          },
         ),
       };
       return snapshot;
@@ -308,7 +313,8 @@ async function countSellers(
     }
     // At or under the expected price, the lowest ask stands whoever asks it.
     if (expected !== undefined && floor <= expected * CHECK_ABOVE) continue;
-    const low = fairPrice({ floor, sellers: 1, expected }) ?? 0;
+    const copies = snap.copiesBySlug.get(slug);
+    const low = fairPrice({ floor, sellers: 1, copies, expected }) ?? 0;
     const stake = (floor - low) * owned;
     if (stake >= CHECK_MIN_STAKE_USD) wanted.push({ entry, stake });
   }
@@ -341,7 +347,12 @@ function priceNow(
 ): number | null {
   const floor = snap.market.get(slug)?.minPrice ?? null;
   if (floor === null) return null;
-  return fairPrice({ floor, sellers, expected: snap.expectedBySlug.get(slug) });
+  return fairPrice({
+    floor,
+    sellers,
+    copies: snap.copiesBySlug.get(slug),
+    expected: snap.expectedBySlug.get(slug),
+  });
 }
 
 /**
@@ -519,7 +530,7 @@ async function computeWallet(
     };
     row.sellers = count.sellers;
     row.sellersChecked = count.checked;
-    row.trust = trustFor(row.sellers);
+    row.trust = trustFor(row.sellers, row.copiesInExistence ?? undefined);
     row.tier = tierFor(entry, count);
     row.expectedUsd = row.slug
       ? (snap.expectedBySlug.get(row.slug) ?? null)
@@ -878,10 +889,12 @@ function pastPricer(
   const floorNow = snap.market.get(slug)?.minPrice ?? last.floorUsd;
   // Sold out since its last record: that day's price still stands.
   const sellersNow = count?.sellers || guessPastSellers(last);
+  const copies = snap.copiesBySlug.get(slug);
   const now =
     fairPrice({
       floor: floorNow,
       sellers: sellersNow,
+      copies,
       expected: snap.expectedBySlug.get(slug),
     }) ?? 0;
   return {
@@ -893,6 +906,7 @@ function pastPricer(
         sellersNow,
         floorThen: point.floorUsd,
         sellersThen: guessPastSellers(point),
+        copies,
       }),
   };
 }

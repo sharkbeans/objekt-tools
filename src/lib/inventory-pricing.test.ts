@@ -40,7 +40,7 @@ function market(
   nos: string[],
   price: (c: PricingCollection) => number | null,
   copies: (c: PricingCollection) => number = () => 800,
-  soleSellers?: Map<string, string>,
+  by?: Parameters<typeof fitExpectedPrices>[3],
 ) {
   const collections = nos.flatMap((no) =>
     MEMBERS.map((m) => collection(m, no)),
@@ -54,7 +54,7 @@ function market(
     collections,
     floors,
     new Map(collections.map((c) => [c.slug, copies(c)])),
-    soleSellers,
+    by,
   );
 }
 
@@ -101,7 +101,7 @@ describe("expected prices", () => {
         ["301Z", "302Z", "303Z", "304Z", "305Z"],
         (c) => (rare(c) ? (c.member === "HaYeon" ? 40 : 600) : 30),
         () => 40,
-        soleSellers,
+        { soleSellers },
       ).get("binary02-joobin-302z") ?? 0;
     const hoard = (seller: (member: string) => string) =>
       new Map(
@@ -119,6 +119,29 @@ describe("expected prices", () => {
     it("still counts five different sellers as five", () => {
       near(expectedFor(hoard((m) => `0x${m}`)), expectedFor());
     });
+  });
+
+  it("hears collections with more sellers louder", () => {
+    // Two of every member's three ask $1 from five sellers, the rest $9 from
+    // one each: more asks, but fewer sellers.
+    const deep = (c: PricingCollection) =>
+      c.member === "JooBin" || c.member === "Nien";
+    const expectedFor = (sellers?: Map<string, number>) =>
+      market(
+        ["316Z", "317Z", "318Z"],
+        (c) => (deep(c) ? 1 : 9),
+        () => 800,
+        { sellers },
+      ).get("binary02-hayeon-317z") ?? 0;
+    const counts = new Map(
+      ["316Z", "317Z", "318Z"].flatMap((no) =>
+        MEMBERS.map((m) => {
+          const c = collection(m, no);
+          return [c.slug, deep(c) ? 5 : 1] as const;
+        }),
+      ),
+    );
+    assert.ok(expectedFor(counts) < expectedFor() / 2);
   });
 
   it("has nothing to say without priced peers", () => {
@@ -139,42 +162,53 @@ describe("expected prices", () => {
 
 describe("fair price", () => {
   it("is the lowest ask with five sellers, whatever's expected", () => {
-    near(fairPrice({ floor: 30, sellers: 5, expected: 1.5 }), 30);
-    near(fairPrice({ floor: 30, sellers: 9, expected: 1.5 }), 30);
+    near(fairPrice({ floor: 30, copies: 500, sellers: 5, expected: 1.5 }), 30);
+    near(fairPrice({ floor: 30, copies: 500, sellers: 9, expected: 1.5 }), 30);
   });
 
   it("barely moves for one seller's $3,000 ask", () => {
-    near(fairPrice({ floor: 3000, sellers: 1, expected: 1.5 }), 2.07);
+    near(
+      fairPrice({ floor: 3000, copies: 500, sellers: 1, expected: 1.5 }),
+      2.24,
+    );
   });
 
   it("gets closer to the ask with each seller", () => {
     const at = (sellers: number) =>
-      fairPrice({ floor: 10, sellers, expected: 3 }) ?? 0;
+      fairPrice({ floor: 10, copies: 500, sellers, expected: 3 }) ?? 0;
     for (let n = 1; n < 5; n++) assert.ok(at(n) < at(n + 1));
     assert.ok(at(1) > 3 && at(1) < 5);
   });
 
   it("never exceeds the lowest ask", () => {
     for (let sellers = 0; sellers <= 6; sellers++) {
-      near(fairPrice({ floor: 2, sellers, expected: 50 }), 2);
+      near(fairPrice({ floor: 2, copies: 500, sellers, expected: 50 }), 2);
     }
   });
 
   it("needs three sellers when there's nothing to compare with", () => {
     assert.equal(
-      fairPrice({ floor: 200_000, sellers: 2, expected: undefined }),
+      fairPrice({
+        floor: 200_000,
+        copies: 500,
+        sellers: 2,
+        expected: undefined,
+      }),
       null,
     );
-    near(fairPrice({ floor: 9, sellers: 3, expected: undefined }), 9);
+    near(
+      fairPrice({ floor: 9, copies: 500, sellers: 3, expected: undefined }),
+      9,
+    );
   });
 });
 
 describe("past price", () => {
-  const seoyeon = { priceNow: 2.5, floorNow: 2.5, sellersNow: 5 };
+  const seoyeon = { priceNow: 2.5, floorNow: 2.5, sellersNow: 5, copies: 500 };
 
   it("doubts a price one seller set", () => {
     // SeoYeon Binary01 211A: a lone $10 ask, $2.50 a month later.
-    near(pastPrice({ ...seoyeon, floorThen: 10, sellersThen: 1 }), 3.3);
+    near(pastPrice({ ...seoyeon, floorThen: 10, sellersThen: 1 }), 3.54);
   });
 
   it("believes a move five sellers back at both ends", () => {
@@ -188,8 +222,9 @@ describe("past price", () => {
       sellersNow: 5,
       floorThen: 2.5,
       sellersThen: 1,
+      copies: 500,
     });
-    near(10 / then, 3.3 / 2.5);
+    near(10 / then, 3.54 / 2.5);
   });
 
   it("doesn't move when only the seller count did", () => {
@@ -199,6 +234,7 @@ describe("past price", () => {
       sellersNow: 1,
       floorThen: 10,
       sellersThen: 5,
+      copies: 500,
     });
     near(then, 3.8);
   });
@@ -224,8 +260,24 @@ describe("seller guesses", () => {
       2,
     );
   });
+});
 
-  it("trust in fifths", () => {
-    assert.deepEqual([0, 1, 3, 5, 8].map(trustFor), [0, 0.2, 0.6, 1, 1]);
+describe("trust", () => {
+  it("is none without sellers and full with five", () => {
+    for (const copies of [5, 50, 150, 500, 5000, undefined]) {
+      assert.equal(trustFor(0, copies), 0);
+      for (let n = 0; n < 5; n++) {
+        assert.ok(trustFor(n, copies) < trustFor(n + 1, copies));
+      }
+      near(trustFor(5, copies), 1, 1e-9);
+      near(trustFor(50, copies), 1, 1e-9);
+    }
+  });
+
+  it("goes further on rare objekts than common ones", () => {
+    for (const n of [1, 2, 3, 4]) {
+      assert.ok(trustFor(n, 50) > trustFor(n, 500));
+      assert.ok(trustFor(n, 500) > trustFor(n, 5000));
+    }
   });
 });
