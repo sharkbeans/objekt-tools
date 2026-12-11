@@ -51,6 +51,7 @@ async function loadShowcase(day: number): Promise<Showcase | null> {
   const rows = await mirror
     .select({
       id: collections.id,
+      collectionId: collections.collectionId,
       artist: artistKey,
       season: collections.season,
       member: collections.member,
@@ -70,13 +71,15 @@ async function loadShowcase(day: number): Promise<Showcase | null> {
         ),
       ),
     );
-  return pickShowcase(rows, day);
+  const showcase = pickShowcase(rows, day);
+  if (!showcase) return null;
+  return showcase;
 }
 
 /** Today's home-page showcase, cached per Seoul day. */
 export function getShowcase(now = Date.now()): Promise<Showcase | null> {
   const day = showcaseDay(now);
-  return getCached(`home:showcase:v6:${day}`, CACHE_TTL_MS, () =>
+  return getCached(`home:showcase:v8:${day}`, CACHE_TTL_MS, () =>
     loadShowcase(day),
   );
 }

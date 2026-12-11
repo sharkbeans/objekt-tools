@@ -67,7 +67,11 @@ export default async function RootLayout({
         <Providers>
           <Navbar currentSection={currentSection} />
           <DiscordBanner currentSection={currentSection} />
-          <main className="container mx-auto px-4 py-6 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          {/* The scroller spans the full width, so the wheel works over the
+              side margins too. Instead of `container`, padding centres the
+              page at the same widths (Tailwind's container max-widths, plus
+              px-4), and pages can still fill main's height with h-full. */}
+          <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-6 px-4 sm:px-[calc(50%-19rem)] md:px-[calc(50%-23rem)] lg:px-[calc(50%-31rem)] xl:px-[calc(50%-39rem)] 2xl:px-[calc(50%-47rem)]">
             {children}
           </main>
           <SiteDisclaimerFooter currentSection={currentSection} />

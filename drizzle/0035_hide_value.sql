@@ -1,0 +1,1 @@
+ALTER TABLE "cosmo_account" ADD COLUMN "hide_value" boolean DEFAULT false NOT NULL;

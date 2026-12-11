@@ -440,7 +440,8 @@
   display: grid;
   flex: 1 1 4.5rem;
   min-height: 6.5rem;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* One row on wide screens, however many tools there are. */
+  grid-template-columns: repeat(var(--tile-count, 4), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
   gap: 0.625rem;
 }
@@ -539,6 +540,10 @@
   }
   .tile {
     height: 8rem;
+  }
+  /* An odd tile out at the end takes the whole row. */
+  .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .tileDesc {
     white-space: normal;

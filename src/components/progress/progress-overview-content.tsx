@@ -5,6 +5,7 @@ import { Loader2Icon, ShareIcon } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ValueTab } from "@/components/inventory-value/value-tab";
 import {
   defaultFilters,
   ObjektFilterBar,
@@ -27,12 +28,8 @@ import { renderProgressCardToCanvas } from "@/lib/progress/progress-card-render"
 import type { ProgressRollup } from "@/lib/progress/types";
 import { sectionForHostname, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
-import { MemberProgressCard } from "./member-progress-card";
+import { ArtistProgress, type MemberSort } from "./artist-progress";
 import { ObjektScanStatus, useScanComplete } from "./objekt-scan-status";
-import {
-  filtersFromOwnedObjektUrl,
-  OwnedObjektsContent,
-} from "./owned-objekts-content";
 import {
   type ProgressNavigationState,
   ProgressSearch,
@@ -76,7 +73,7 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   );
 
   // The page resolved the nickname before rendering, so it can be remembered
-  // without waiting for the progress scan, which the Objekts tab never runs.
+  // without waiting for the progress scan, which the Value tab never runs.
   const storedNickname = data?.nickname ?? nickname;
   const storedAddress = data?.address ?? address;
   useEffect(() => {
@@ -95,34 +92,16 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   const imagesData = clientReady ? imagesQuery.data : undefined;
   const memberImages = imagesData?.images ?? {};
 
-  // One filter state for both tabs, so switching keeps artist/season/class/
-  // type. Search and member only exist on the Objekts tab (member progress
-  // cards are the Progress tab's own member picker), so Progress ignores them.
-  const [filters, setFilters] = useState<ObjektFilterState>(() =>
-    activeTab === "objekts"
-      ? filtersFromOwnedObjektUrl(new URLSearchParams(searchParams.toString()))
-      : defaultFilters,
-  );
-  const progressFilters = useMemo<ObjektFilterState>(
-    () => ({ ...filters, search: "", member: [] }),
-    [filters],
-  );
-  const changeProgressFilters = useCallback(
-    (next: ObjektFilterState) =>
-      setFilters((prev) => ({
-        ...next,
-        search: prev.search,
-        member: prev.member,
-      })),
-    [],
-  );
+  // The Grids tab's filters. Search and member aren't offered there (member
+  // progress cards are its own member picker).
+  const [progressFilters, changeProgressFilters] =
+    useState<ObjektFilterState>(defaultFilters);
 
   const setActiveTab = useCallback(
     (next: CollectionView) => {
       // Both tabs are this one page, so only the URL changes (/@nick or
       // /@nick/grids): no navigation, and neither tab loses what it loaded.
-      // Grids keeps nothing else in the URL; Objekts writes its own params
-      // once it mounts (owned-objekts-content.tsx).
+      // Neither tab keeps anything else in the URL.
       window.history.replaceState(
         null,
         "",
@@ -136,7 +115,7 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
   );
 
   // Searching another collector from the Progress tab opens their Progress
-  // tab; from Objekts, the default, their page as it opens.
+  // tab; from Value, the default, their page as it opens.
   const buildProgressHref = useCallback((nextNickname: string) => {
     const host = sectionForHostname(window.location.hostname);
     return sectionHref(
@@ -145,6 +124,7 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
     );
   }, []);
   const [showOthers, setShowOthers] = useState(false);
+  const [memberSort, setMemberSort] = useState<MemberSort>("progress");
   const [switchingTo, setSwitchingTo] = useState<ProgressNavigationState>(null);
 
   const filteredRollups = useMemo(() => {
@@ -367,8 +347,8 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
         className="gap-4"
       >
         <TabsList variant="line" className={VIEW_TAB_LIST_CLASS}>
-          <TabsTrigger value="objekts" className={VIEW_TAB_TRIGGER_CLASS}>
-            Objekts
+          <TabsTrigger value="value" className={VIEW_TAB_TRIGGER_CLASS}>
+            Value
           </TabsTrigger>
           <TabsTrigger value="progress" className={VIEW_TAB_TRIGGER_CLASS}>
             Grids &amp; Progress
@@ -383,23 +363,26 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
                 "pointer-events-none opacity-50 blur-[var(--reveal-blur)]",
             )}
           >
-            <TabsContent value="objekts" className="pt-1">
-              <OwnedObjektsContent
+            <TabsContent value="value" className="pt-1">
+              <ValueTab
                 nickname={nickname}
-                filters={filters}
-                onFiltersChange={setFilters}
+                address={address}
+                enabled={activeTab === "value"}
               />
             </TabsContent>
 
             <TabsContent value="progress" className="space-y-4 pt-1">
-              <ObjektFilterBar
-                filters={progressFilters}
-                onChange={changeProgressFilters}
-                showSearch={false}
-                showSort={false}
-                showFilterMode={false}
-                showMember={false}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <ObjektFilterBar
+                  filters={progressFilters}
+                  onChange={changeProgressFilters}
+                  showSearch={false}
+                  showSort={false}
+                  showFilterMode={false}
+                  showMember={false}
+                />
+                <SortToggle value={memberSort} onChange={setMemberSort} />
+              </div>
 
               {error ? (
                 <div className="text-center py-12 text-muted-foreground">
@@ -435,66 +418,55 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
                   )}
 
                   {!data ? (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                      {Array.from({ length: 8 }, (_, i) => `sk-${i}`).map(
-                        (id) => (
-                          <div
-                            key={id}
-                            className="rounded-lg border border-border bg-card p-3 space-y-2"
-                          >
-                            <div className="flex gap-3">
-                              <div className="h-13 w-13 bg-muted animate-pulse rounded-full" />
-                              <div className="flex-1 space-y-1.5">
-                                <div className="h-4 w-20 bg-muted animate-pulse rounded" />
-                                <div className="h-3 w-12 bg-muted animate-pulse rounded" />
+                    <div className="space-y-3">
+                      <div className="flex justify-between">
+                        <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+                        <div className="h-4 w-56 animate-pulse rounded bg-muted" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                        {Array.from({ length: 8 }, (_, i) => `sk-${i}`).map(
+                          (id) => (
+                            <div
+                              key={id}
+                              className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="size-12 animate-pulse rounded-full bg-muted" />
+                                <div className="flex-1 space-y-1.5">
+                                  <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+                                  <div className="h-3 w-28 animate-pulse rounded bg-muted" />
+                                </div>
+                                <div className="h-6 w-14 animate-pulse rounded bg-muted" />
                               </div>
+                              <div className="h-2 w-full animate-pulse rounded-full bg-muted" />
+                              <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
+                              <div className="h-3 w-1/4 animate-pulse rounded bg-muted" />
                             </div>
-                            <div className="h-2 w-full bg-muted animate-pulse rounded-full" />
-                          </div>
-                        ),
-                      )}
+                          ),
+                        )}
+                      </div>
                     </div>
                   ) : (
-                    <div className="t-reveal-in space-y-4">
+                    <div className="t-reveal-in space-y-6">
                       {[...artistGroups.entries()].map(
                         ([artist, { real, others }]) => (
-                          <div key={artist} className="space-y-3">
-                            {showArtistLabel && (
-                              <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                                {artist === "artms" ? "ARTMS" : artist}
-                              </h2>
-                            )}
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                              {[...real.entries()].map(([member, rollups]) => (
-                                <MemberProgressCard
-                                  key={member}
-                                  nickname={data.nickname}
-                                  member={member}
-                                  artist={artist}
-                                  rollups={rollups}
-                                  imageUrl={memberImages[`${artist}|${member}`]}
-                                />
-                              ))}
-                            </div>
-                            {showOthers && others.size > 0 && (
-                              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                                {[...others.entries()].map(
-                                  ([member, rollups]) => (
-                                    <MemberProgressCard
-                                      key={member}
-                                      nickname={data.nickname}
-                                      member={member}
-                                      artist={artist}
-                                      rollups={rollups}
-                                      imageUrl={
-                                        memberImages[`${artist}|${member}`]
-                                      }
-                                    />
-                                  ),
-                                )}
-                              </div>
-                            )}
-                          </div>
+                          <ArtistProgress
+                            key={artist}
+                            artist={artist}
+                            label={
+                              showArtistLabel
+                                ? artist === "artms"
+                                  ? "ARTMS"
+                                  : artist
+                                : undefined
+                            }
+                            members={
+                              showOthers ? new Map([...real, ...others]) : real
+                            }
+                            nickname={data.nickname}
+                            memberImages={memberImages}
+                            sort={memberSort}
+                          />
                         ),
                       )}
 
@@ -529,5 +501,41 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
         </div>
       </Tabs>
     </div>
+  );
+}
+
+function SortToggle({
+  value,
+  onChange,
+}: {
+  value: MemberSort;
+  onChange: (next: MemberSort) => void;
+}) {
+  const options: [MemberSort, string][] = [
+    ["progress", "Progress"],
+    ["roster", "Member order"],
+  ];
+  return (
+    <fieldset
+      aria-label="Sort members"
+      className="inline-flex rounded-md border border-border p-0.5"
+    >
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={cn(
+            "rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors",
+            value === v
+              ? "bg-foreground text-background"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
   );
 }

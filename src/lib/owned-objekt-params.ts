@@ -319,10 +319,11 @@ function parsePositiveInt(value: string | null, fallback: number, max: number) {
   return Math.min(parsed, max);
 }
 
-// A collector's page has two tabs. Objekts is the default (objekt.my/@nick)
-// and owns the rest of the query string; Grids is /@nick/grids, which the
-// proxy serves as the overview with `?view=progress`, and keeps nothing else.
-export type CollectionView = "objekts" | "progress";
+// A collector's page has two tabs. Value is the default (objekt.my/@nick);
+// Grids is /@nick/grids, which the proxy serves as the overview with
+// `?view=progress`, and keeps nothing else. Value replaced the Objekts tab,
+// so an old ?view=objekts link opens Value.
+export type CollectionView = "value" | "progress";
 export const PROGRESS_VIEW = "progress";
 
 /**
@@ -336,7 +337,7 @@ export function collectionView(
 ): CollectionView {
   return /\/grids\/?$/.test(pathname) || params.get("view") === PROGRESS_VIEW
     ? "progress"
-    : "objekts";
+    : "value";
 }
 
 /**

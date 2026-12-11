@@ -209,7 +209,11 @@ export function HomeScreen({
         </section>
       </div>
 
-      <nav className={styles.tiles} aria-label="More tools">
+      <nav
+        className={styles.tiles}
+        aria-label="More tools"
+        style={{ "--tile-count": tools.length } as React.CSSProperties}
+      >
         {tools.map((tool) => (
           <Link key={tool.id} href={tool.href} className={styles.tile}>
             <Image
