@@ -35,23 +35,15 @@ const CurrencyContext = createContext<
 
 export const useMoney = () => useContext(CurrencyContext);
 
-export function CurrencyProvider({
-  initial,
-  children,
-}: {
-  /** From ?currency=, which wins over the saved choice. */
-  initial: CurrencyCode | null;
-  children: React.ReactNode;
-}) {
-  const [chosen, setChosen] = useState<CurrencyCode>(initial ?? "USD");
+export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+  const [chosen, setChosen] = useState<CurrencyCode>("USD");
   const [rates, setRates] = useState<UsdRates | null>(null);
 
   useEffect(() => {
-    if (initial) return;
     const saved = asCurrency(localStorage.getItem(STORAGE_KEY));
     const guess = saved ?? guessCurrency();
     if (guess) setChosen(guess);
-  }, [initial]);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -79,24 +71,6 @@ export function CurrencyProvider({
     <CurrencyContext.Provider value={value}>
       {children}
     </CurrencyContext.Provider>
-  );
-}
-
-export function CurrencySelect() {
-  const { code, choose } = useMoney();
-  return (
-    <select
-      aria-label="Currency"
-      value={code}
-      onChange={(e) => choose(e.target.value as CurrencyCode)}
-      className="h-9 rounded-md border border-border bg-background px-2 text-sm font-medium"
-    >
-      {CURRENCIES.map((c) => (
-        <option key={c} value={c}>
-          {c}
-        </option>
-      ))}
-    </select>
   );
 }
 

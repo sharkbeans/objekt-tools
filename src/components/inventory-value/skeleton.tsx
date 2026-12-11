@@ -13,8 +13,6 @@ import {
   MoverRowGhost,
   ThumbGhost,
 } from "./placeholders";
-/** The layouts a skeleton can stand in for. */
-export type ConceptId = "portfolio" | "binder" | "share";
 
 /**
  * Loading states, from transitions.dev: the skeleton's placeholder fills
@@ -80,51 +78,22 @@ function Bone({ className }: { className?: string }) {
   return <div className={cn("t-bone rounded-md bg-muted", className)} />;
 }
 
-/** The shape of the concept that's loading, so nothing jumps on arrival. */
-export function ConceptSkeleton({
-  concept,
-  nickname,
-}: {
-  concept: ConceptId;
-  nickname: string;
-}) {
-  const status = (
-    <LoadingStatus
-      states={valuingStates(nickname || "this collector")}
-      className="text-sm"
-    />
-  );
-  if (concept === "binder") return <BinderSkeleton status={status} />;
-  if (concept === "share") {
-    return (
-      <div className="space-y-4">
-        <p className="text-sm">{status}</p>
-        <Bone className="aspect-[1200/630] w-full max-w-[1200px] rounded-xl" />
-      </div>
-    );
-  }
-  return <PortfolioSkeleton status={status} nickname={nickname} />;
-}
-
 /**
- * Concept A while the wallet is valued: the same boxes, rows and line
+ * The Value tab while the wallet is valued: the same boxes, rows and line
  * heights as Portfolio, text placeholders included, so the real page lands
  * on it without anything moving.
  */
-function PortfolioSkeleton({
-  status,
-  nickname,
-}: {
-  status: React.ReactNode;
-  nickname: string;
-}) {
+export function PortfolioSkeleton({ nickname }: { nickname: string }) {
   return (
     <div className="space-y-6">
       <section className="grid gap-6 rounded-lg border border-border bg-card p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <div className="flex flex-col justify-between gap-6">
           <div className="space-y-1">
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              {nickname ? status : <Ghost text="sharkbeans's inventory" />}
+              <LoadingStatus
+                states={valuingStates(nickname)}
+                className="text-sm"
+              />
             </p>
             <div className="flex items-baseline gap-2">
               <p className="text-5xl font-extrabold tracking-[-0.04em] tabular-nums">
@@ -255,33 +224,6 @@ function PortfolioSkeleton({
           </div>
         </div>
       </section>
-    </div>
-  );
-}
-
-function BinderSkeleton({ status }: { status: React.ReactNode }) {
-  return (
-    <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
-        <div className="space-y-2">
-          <p className="text-sm">{status}</p>
-          <Bone className="h-10 w-48" />
-        </div>
-        <div className="flex gap-2">
-          <Bone className="h-9 w-32" />
-          <Bone className="h-9 w-32" />
-        </div>
-      </section>
-      <Bone className="h-6 w-40" />
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
-        {Array.from({ length: 14 }, (_, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder cards
-          <div key={i} className="space-y-1.5">
-            <Bone className="aspect-[5.5/8.5] w-full rounded-[6px]" />
-            <Bone className="mx-auto h-3 w-3/4" />
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

@@ -299,7 +299,6 @@ export function useWalletHistory(
       historyCollections(collections).map((c) => ({
         slug: c.slug,
         owned: c.owned,
-        tier: c.tier,
       })),
     [collections],
   );

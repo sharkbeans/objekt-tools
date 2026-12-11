@@ -765,7 +765,7 @@ export default function LinkCosmoPage() {
               </p>
 
               <Button className="w-full" onClick={handleFinish}>
-                {returnTo ? "Return to your list" : "Finish"}
+                {returnTo ? "Go back" : "Finish"}
               </Button>
             </div>
           )}

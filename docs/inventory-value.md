@@ -229,9 +229,8 @@ Real ones from 2026-12-11. For any objekt:
 The page keeps a valued wallet for 10 minutes, so press Refresh to see a change.
 
 **Running it locally:** the wallet's objekts come from the indexer
-(`INDEXER_DATABASE_URL`), or objekt.top without it. Nicknames need a working
-Cosmo token. After an indexer failure the app skips it for 60 seconds.
-`/dev/inventory-value` shows every number in a table.
+(`INDEXER_DATABASE_URL`). Nicknames need a working Cosmo token. After an indexer
+failure the app skips it for 60 seconds. There are no dev pages any more.
 
 ---
 
@@ -467,13 +466,21 @@ Top to bottom:
 - Green and red changes always have ▲ or ▼ too.
 
 **Currency:** worked out in USD and converted for display (`money.ts`). The
-choice is saved in the browser; `?currency=KRW` overrides it. Otherwise it's
-guessed from the time zone, then the language. The chart uses today's rate for
-every day.
+choice is saved in the browser. Otherwise it's guessed from the time zone, then
+the language. The chart uses today's rate for every day.
 
-**Link preview** (`src/app/dev/inventory-value/og/route.tsx`): total, 30-day
-chart, member split and priciest objekts. It always returns an image, because
-Discord remembers a failed one.
+**Hiding a value.** Everyone's is public until they turn on **Hide from others**
+on their Value tab, which takes signing in and linking their Cosmo account. Only
+the value is hidden, so their Grids tab still shows.
+
+- It's saved as `cosmo_account.hide_value`, so unlinking makes the value public
+  again. The unlink dialog says so.
+- The server enforces it (`value-privacy.server.ts`): others get a 403 for the
+  wallet's value and for its chart.
+- Signed-out and unlinked visitors see "Yours? Hide it", which leads to linking.
+
+The choice doesn't hide anything on objekt.top, where the same objekts and
+listings are public.
 
 ---
 
@@ -487,9 +494,9 @@ Discord remembers a failed one.
 | `src/lib/market-asks.ts`, `.server.ts` | Likely sales |
 | `src/lib/inventory-market-api.ts` | Requests to objekt.top |
 | `src/lib/inventory-value-rate-limit.ts` | Request limits |
-| `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates` |
+| `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates`, `PUT privacy` hides your own value |
 | `src/components/inventory-value/` | The page. `value-tab.tsx` → `portfolio.tsx` → `binder.tsx`, `collection-dialog.tsx` |
-| `src/app/dev/inventory-value/` | Dev-only: debug table, designs, link preview |
+| `src/lib/value-privacy.server.ts` | Who may see a value |
 | `scripts/inventory-prices.ts` | `npm run inventory:check` |
 
 ---
@@ -510,6 +517,7 @@ As of 2026-12-11. Add a dated row when one changes.
 | Premiers apart | Their value doesn't follow how many are minted |
 | Common ones at the flat | Nobody pays extra for serial #100 of 12,340 |
 | Label the chart's 300 limit | Rather than scale the line up to the total |
+| Values are public unless hidden | People come to look collectors up. Hiding takes a linked account, so nobody can hide someone else's |
 | "Activity", not "volume" | Volume suggests sales, and we only see sellers |
 | No "not checked" label | It covered most of the value. Reading sale lists fixed it |
 

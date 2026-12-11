@@ -2,18 +2,17 @@ import { type NextRequest, NextResponse } from "next/server";
 import {
   getWalletHistory,
   HISTORY_RANGES,
-  PRICED_TIERS,
   type WalletHistoryRequest,
 } from "@/lib/inventory-value";
 import { inventoryValueRateLimit } from "@/lib/inventory-value-rate-limit";
+import { viewerCanSeeValue } from "@/lib/value-privacy.server";
 
 export const dynamic = "force-dynamic";
 
-// The page asks for 300 (HISTORY_LIMIT), as each is a request to objekt.top.
-// Only the dev debug table can ask for more.
-const MAX_ITEMS = process.env.NODE_ENV === "production" ? 300 : 5000;
+// The page asks for 300 (HISTORY_LIMIT): each is a request to objekt.top.
+const MAX_ITEMS = 300;
 
-// POST /api/inventory-value/history  { range, items: [{ slug, owned, tier }], address? }
+// POST /api/inventory-value/history  { range, items: [{ slug, owned }], address? }
 // A wallet's value per day from objekt.top's per-collection history.
 export async function POST(request: NextRequest) {
   const limited = await inventoryValueRateLimit(request, "history");
@@ -34,11 +33,13 @@ export async function POST(request: NextRequest) {
         typeof item.slug === "string" &&
         /^[a-z0-9-]{1,128}$/.test(item.slug) &&
         Number.isInteger(item.owned) &&
-        item.owned > 0 &&
-        (PRICED_TIERS as readonly string[]).includes(item.tier),
+        item.owned > 0,
     );
   if (!valid) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  }
+  if (body.address && !(await viewerCanSeeValue(body.address))) {
+    return NextResponse.json({ error: "Value hidden" }, { status: 403 });
   }
   return NextResponse.json(await getWalletHistory(body));
 }

@@ -364,7 +364,11 @@ export function ProgressOverviewContent({ nickname, address }: Props) {
             )}
           >
             <TabsContent value="value" className="pt-1">
-              <ValueTab nickname={nickname} enabled={activeTab === "value"} />
+              <ValueTab
+                nickname={nickname}
+                address={address}
+                enabled={activeTab === "value"}
+              />
             </TabsContent>
 
             <TabsContent value="progress" className="space-y-4 pt-1">

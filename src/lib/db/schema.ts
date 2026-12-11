@@ -121,6 +121,8 @@ export const cosmoAccount = pgTable("cosmo_account", {
   // Last time the nickname was revalidated against the live Cosmo API. Null
   // for accounts linked before this column existed — treated as stale.
   lastCosmoCheck: timestamp("last_cosmo_check"),
+  // Their collection's value is shown to them only (see value-privacy.ts).
+  hideValue: boolean("hide_value").notNull().default(false),
 });
 
 export const tradePost = pgTable(

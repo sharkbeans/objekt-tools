@@ -8,6 +8,7 @@ import { describeError } from "@/lib/indexer-fallback";
 import { valueWallet } from "@/lib/inventory-value";
 import { inventoryValueRateLimit } from "@/lib/inventory-value-rate-limit";
 import { IndexerUnavailableError } from "@/lib/owned-objekt-list";
+import { viewerCanSeeValue } from "@/lib/value-privacy.server";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,10 @@ export async function GET(request: NextRequest) {
       );
     }
     throw error;
+  }
+
+  if (!(await viewerCanSeeValue(address))) {
+    return NextResponse.json({ error: "Value hidden" }, { status: 403 });
   }
 
   try {

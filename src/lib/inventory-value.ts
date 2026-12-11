@@ -664,27 +664,18 @@ export async function getCollectionMarketDetail(
 export type HistoryRange = "7d" | "30d" | "90d" | "all";
 export const HISTORY_RANGES: HistoryRange[] = ["7d", "30d", "90d", "all"];
 /** Tiers with a price, so the only ones a value history can be drawn for. */
-export const PRICED_TIERS = ["liquid", "thin", "few", "unchecked"] as const;
+const PRICED_TIERS = ["liquid", "thin", "few", "unchecked"] as const;
 export type PricedTier = (typeof PRICED_TIERS)[number];
 
 export type WalletHistoryRequest = {
   range: HistoryRange;
-  items: { slug: string; owned: number; tier: PricedTier }[];
+  items: { slug: string; owned: number }[];
   /** The wallet, to replay its transfers; without it, today's copies only. */
   address?: string;
 };
 
 export type WalletHistoryResponse = {
   dates: string[];
-  /** Per tier, the wallet's value each day at the floor and at the median. */
-  series: Record<PricedTier, { floorUsd: number[]; medianUsd: number[] }>;
-  /** Collections with a known price each day (after carrying gaps forward). */
-  coverage: number[];
-  /**
-   * Like-for-like: only the collections priced from the first day, so the
-   * line moves with prices, not with collections getting listed later.
-   */
-  basket: { floorUsd: number[]; medianUsd: number[]; size: number };
   /**
    * The value per day with price changes only: a collection counts
    * at its first known price on the days before it was first listed, so
@@ -697,15 +688,11 @@ export type WalletHistoryResponse = {
    * or when the transfers couldn't be read back to the range's start.
    */
   held: { floorUsd: number[]; objekts: number[]; transfers: number } | null;
-  /** Listings that day across the wallet's collections (records only). */
-  listings: number[];
   /**
    * Per collection, its price on its first record in the range and its
    * price now, for "biggest movers" lists.
    */
   changes: { slug: string; fromDate: string; fromUsd: number; toUsd: number }[];
-  requested: number;
-  failed: number;
 };
 
 type HistoryPoint = CollectionMarketDetail["history"][number];
@@ -936,10 +923,9 @@ function pastPricer(
 }
 
 /**
- * The wallet's value per day: each collection's daily floor and median ×
- * copies owned, summed per tier. A day a collection has no record (nothing
- * listed) carries its last known price forward; days before its first
- * record count nothing. Today's copies are used for every day.
+ * The wallet's value per day: each collection's price × copies owned. A day a
+ * collection has no record (nothing listed) carries its last known price
+ * forward; days before its first record count at that first price.
  */
 export async function getWalletHistory({
   range,
@@ -1009,23 +995,6 @@ export async function getWalletHistory({
     });
   });
   const market = moves.map(marketMove);
-  const blank = () => ({
-    floorUsd: new Array<number>(dates.length).fill(0),
-    medianUsd: new Array<number>(dates.length).fill(0),
-  });
-  const series: WalletHistoryResponse["series"] = {
-    liquid: blank(),
-    thin: blank(),
-    few: blank(),
-    unchecked: blank(),
-  };
-  const coverage = new Array<number>(dates.length).fill(0);
-  const listings = new Array<number>(dates.length).fill(0);
-  const basket = {
-    floorUsd: new Array<number>(dates.length).fill(0),
-    medianUsd: new Array<number>(dates.length).fill(0),
-    size: 0,
-  };
   const priceFloorUsd = new Array<number>(dates.length).fill(0);
   const changes: WalletHistoryResponse["changes"] = [];
 
@@ -1041,29 +1010,16 @@ export async function getWalletHistory({
     });
     const byDay = new Map(points.map((p) => [p.date, p]));
     const start = dayIndex.get(points[0].date) ?? 0;
-    const inBasket = start === 0;
-    if (inBasket) basket.size += 1;
     const first = price.on(points[0], market[start]) * item.owned;
     for (let d = 0; d < start; d++) priceFloorUsd[d] += first;
     let last: HistoryPoint | null = null;
     for (let d = start; d < dates.length; d++) {
-      const record = byDay.get(dates[d]);
-      if (record) listings[d] += record.listingCount;
-      last = record ?? last;
+      last = byDay.get(dates[d]) ?? last;
       if (!last) continue;
       // The line ends on the headline's price.
       const each =
         d === dates.length - 1 ? price.now : price.on(last, market[d]);
-      const floor = each * item.owned;
-      const mid = floor * (last.medianUsd / last.floorUsd);
-      series[item.tier].floorUsd[d] += floor;
-      series[item.tier].medianUsd[d] += mid;
-      coverage[d] += 1;
-      priceFloorUsd[d] += floor;
-      if (inBasket) {
-        basket.floorUsd[d] += floor;
-        basket.medianUsd[d] += mid;
-      }
+      priceFloorUsd[d] += each * item.owned;
     }
   });
 
@@ -1127,14 +1083,8 @@ export async function getWalletHistory({
 
   return {
     dates,
-    series,
-    coverage,
-    basket,
     priceFloorUsd,
     held,
-    listings,
     changes,
-    requested: items.length,
-    failed: results.filter((r) => r === null).length,
   };
 }

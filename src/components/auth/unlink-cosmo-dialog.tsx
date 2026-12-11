@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useCosmoLink } from "@/hooks/use-cosmo-link";
 
 interface Props {
   open: boolean;
@@ -20,6 +21,7 @@ interface Props {
 
 export function UnlinkCosmoDialog({ open, onOpenChange, onSuccess }: Props) {
   const [unlinking, setUnlinking] = useState(false);
+  const { link } = useCosmoLink();
 
   async function handleUnlink() {
     setUnlinking(true);
@@ -42,6 +44,8 @@ export function UnlinkCosmoDialog({ open, onOpenChange, onSuccess }: Props) {
           <AlertDialogTitle>Unlink Cosmo account?</AlertDialogTitle>
           <AlertDialogDescription>
             Your Cosmo account will be unlinked. You can re-link it at any time.
+            {link?.hideValue &&
+              " Your collection's value will show to everyone again."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

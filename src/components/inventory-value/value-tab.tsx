@@ -7,7 +7,8 @@ import { CollectionDialogProvider } from "./collection-dialog";
 import { CurrencyProvider } from "./currency";
 import { derive } from "./derive";
 import { Portfolio } from "./portfolio";
-import { ConceptSkeleton, Reveal } from "./skeleton";
+import { PortfolioSkeleton, Reveal } from "./skeleton";
+import { HiddenValue, ValuePrivacy } from "./value-privacy";
 import { ValuedAt } from "./valued-at";
 
 class ValueError extends Error {
@@ -51,24 +52,32 @@ function errorText(error: unknown) {
  */
 export function ValueTab({
   nickname,
+  address,
   enabled,
 }: {
   nickname: string;
+  address: string;
   /** Only value the wallet once the tab is open. */
   enabled: boolean;
 }) {
   return (
-    <CurrencyProvider initial={null}>
-      <ValueTabContent nickname={nickname} enabled={enabled} />
+    <CurrencyProvider>
+      <ValueTabContent
+        nickname={nickname}
+        address={address}
+        enabled={enabled}
+      />
     </CurrencyProvider>
   );
 }
 
 function ValueTabContent({
   nickname,
+  address,
   enabled,
 }: {
   nickname: string;
+  address: string;
   enabled: boolean;
 }) {
   const queryKey = useMemo(
@@ -100,6 +109,9 @@ function ValueTabContent({
     }
   }, [nickname, queryClient, queryKey]);
 
+  if (query.error instanceof ValueError && query.error.status === 403) {
+    return <HiddenValue nickname={nickname} />;
+  }
   if (query.error && !data) {
     return (
       <div className="py-12 text-center text-muted-foreground">
@@ -112,7 +124,8 @@ function ValueTabContent({
     <div className="space-y-3">
       {/* Outside the reveal, holding its height from the first frame, so
           the panel under it never shifts down when the value lands. */}
-      <div className="flex min-h-9 flex-wrap items-center justify-end gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <ValuePrivacy nickname={nickname} address={address} />
         {data && (
           <ValuedAt
             at={data.valuedAt}
@@ -123,7 +136,7 @@ function ValueTabContent({
       </div>
       <Reveal
         ready={!!(data && d)}
-        skeleton={<ConceptSkeleton concept="portfolio" nickname={nickname} />}
+        skeleton={<PortfolioSkeleton nickname={nickname} />}
       >
         {data && d && (
           <CollectionDialogProvider nickname={data.nickname}>

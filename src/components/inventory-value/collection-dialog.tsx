@@ -25,7 +25,7 @@ import { SLOT, tierHint } from "./derive";
 import { ConfidenceBars, shortName, ValueLine } from "./shared";
 
 /**
- * Click any objekt on the concept pages for what we know about it: your
+ * Click any objekt for what we know about it: your
  * copies and how they're priced, then objekt.top's stats, 30-day history
  * and cheapest listings, fetched when the dialog opens.
  */

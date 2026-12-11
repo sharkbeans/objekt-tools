@@ -66,7 +66,7 @@ const HISTORY_STATES = [
 ];
 
 /**
- * Concept A, "Portfolio": the value as a headline with how sure it is,
+ * The Value tab: the value as a headline with how sure it is,
  * how it moved, and what drives it. Reads like a finance app.
  */
 export function Portfolio({
@@ -430,7 +430,7 @@ export function Portfolio({
         </button>
         {showAll && (
           <div className="border-t border-border p-5">
-            <Binder data={data} d={d} embedded />
+            <Binder data={data} d={d} />
           </div>
         )}
       </section>

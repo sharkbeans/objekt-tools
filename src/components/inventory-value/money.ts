@@ -1,4 +1,4 @@
-// Showing the concepts' USD figures in the viewer's currency. Everything is
+// Showing USD figures in the viewer's currency. Everything is
 // worked out in USD; only what's on screen is converted. Dev-only.
 
 export const CURRENCIES = [
@@ -168,7 +168,3 @@ export function money(chosen: CurrencyCode, rates: UsdRates | null): Money {
   };
   return { code, format, each, short, native, symbol };
 }
-
-/** The share card's headline size: long totals (KRW, VND) have to fit. */
-export const totalFontSize = (total: string) =>
-  Math.min(104, Math.floor(950 / total.length));

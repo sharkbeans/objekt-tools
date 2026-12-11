@@ -22,7 +22,7 @@ export function ValuedAt({
   }, []);
   const minutes = Math.floor((now - new Date(at).getTime()) / 60_000);
   return (
-    <p className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
+    <p className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
       {refreshing
         ? "Refreshing…"
         : minutes < 1

@@ -24,5 +24,6 @@ export async function GET() {
     address: linked.address,
     nickname: linked.nickname ?? null,
     linkedAt: linked.linkedAt,
+    hideValue: linked.hideValue,
   });
 }

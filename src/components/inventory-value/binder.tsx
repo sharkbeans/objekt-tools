@@ -10,26 +10,21 @@ import { useOpenCollection } from "./collection-dialog";
 import { useMoney } from "./currency";
 import { type Derived, FEW, groupBy, SOLID, THIN } from "./derive";
 import { ConfidenceBars, shortName } from "./shared";
-import { SpinningNumber } from "./spinning-number";
 
 type GroupKey = "member" | "season" | "class" | "none";
 type Sort = "value" | "floor" | "serial";
 const PREVIEW = 14;
 
 /**
- * Concept B, "Binder": the collection grid people already know, with a
- * price on every card and a subtotal on every group. Could be a "Show
- * prices" switch on the Objekts tab rather than a page of its own.
+ * All objekts: the collection grid people already know, with a price on
+ * every card and a subtotal on every group.
  */
 export function Binder({
   data,
   d,
-  embedded,
 }: {
   data: InventoryValueResponse;
   d: Derived;
-  /** Inside the Portfolio page: its headline already shows the totals. */
-  embedded?: boolean;
 }) {
   const { format: usd } = useMoney();
   const [by, setBy] = useState<GroupKey>("member");
@@ -62,36 +57,7 @@ export function Binder({
 
   return (
     <div className="space-y-6">
-      {/* Summary strip */}
-      <section
-        className={cn(
-          "flex flex-wrap items-end justify-between gap-x-10 gap-y-4",
-          !embedded && "border-b border-border pb-5",
-        )}
-      >
-        {!embedded && (
-          <>
-            <div>
-              <p className="text-sm text-muted-foreground">
-                {data.nickname}'s inventory value
-              </p>
-              <p className="text-4xl font-extrabold tracking-[-0.04em] tabular-nums">
-                <SpinningNumber value={usd(d.totalUsd)} />
-              </p>
-            </div>
-            <Stat label="From 5+ sellers" value={usd(d.solidUsd)} />
-            <Stat
-              label="Duplicates"
-              value={usd(d.sparesUsd)}
-              note={`${d.spareObjekts} spares`}
-            />
-            <Stat
-              label="Not counted"
-              value={d.unvaluedObjekts.toLocaleString()}
-              note="objekts"
-            />
-          </>
-        )}
+      <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <TierLegend />
           <Select
@@ -248,30 +214,6 @@ function TierLegend() {
         </span>
       ))}
     </span>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-}) {
-  return (
-    <div>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-xl font-bold tabular-nums">
-        <SpinningNumber value={value} />{" "}
-        {note && (
-          <span className="text-xs font-normal text-muted-foreground">
-            {note}
-          </span>
-        )}
-      </p>
-    </div>
   );
 }
 

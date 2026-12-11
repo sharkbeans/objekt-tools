@@ -1,5 +1,5 @@
-// Numbers the UI concepts share, derived in the browser from the wallet
-// valuation and its price history. Dev-only, see /dev/inventory-value/concepts.
+// Numbers the Value tab shows, derived in the browser from the wallet
+// valuation and its price history.
 
 import type {
   InventoryValueResponse,
@@ -28,7 +28,7 @@ export const THIN = "#d28e05";
 export const FEW = "#e76624";
 
 /** Tiers with an ask, as in inventory-value.ts (which is server-only). */
-export const PRICED_TIERS: readonly PricedTier[] = [
+const PRICED_TIERS: readonly PricedTier[] = [
   "liquid",
   "thin",
   "few",
