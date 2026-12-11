@@ -9,7 +9,9 @@ import { inventoryValueRateLimit } from "@/lib/inventory-value-rate-limit";
 
 export const dynamic = "force-dynamic";
 
-const MAX_ITEMS = 5000;
+// The page asks for 300 (HISTORY_LIMIT), as each is a request to objekt.top.
+// Only the dev debug table can ask for more.
+const MAX_ITEMS = process.env.NODE_ENV === "production" ? 300 : 5000;
 
 // POST /api/inventory-value/history  { range, items: [{ slug, owned, tier }], address? }
 // A wallet's value per day from objekt.top's per-collection history.

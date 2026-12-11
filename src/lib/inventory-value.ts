@@ -54,6 +54,15 @@ const UNCHECKED_DOUBT = 2;
 /** A check outlives the market snapshot while its /market entry is the same. */
 const CHECK_TTL_MS = 12 * 60 * 60 * 1000;
 const CHECK_CACHE_MAX = 10_000;
+
+/** Drops a cache's oldest entries, so it can't grow for as long as we're up. */
+function trim(cache: Map<string, unknown>, max: number) {
+  for (const oldest of cache.keys()) {
+    if (cache.size <= max) break;
+    cache.delete(oldest);
+  }
+}
+
 type Snapshot = {
   fetchedAt: number;
   market: Map<string, MarketEntry>;
@@ -255,11 +264,7 @@ function checkSellers(entry: MarketEntry): Promise<SellerCheck> {
   };
   sellerChecks.delete(entry.slug);
   sellerChecks.set(entry.slug, check);
-  while (sellerChecks.size > CHECK_CACHE_MAX) {
-    const oldest = sellerChecks.keys().next().value;
-    if (oldest === undefined) break;
-    sellerChecks.delete(oldest);
-  }
+  trim(sellerChecks, CHECK_CACHE_MAX);
   // A failed check isn't cached: the next valuation tries again.
   check.promise.catch(() => {
     if (sellerChecks.get(entry.slug) === check) {
@@ -435,11 +440,7 @@ export async function valueWallet(
   };
   walletCache.delete(key);
   walletCache.set(key, entry);
-  while (walletCache.size > WALLET_CACHE_MAX) {
-    const oldest = walletCache.keys().next().value;
-    if (oldest === undefined) break;
-    walletCache.delete(oldest);
-  }
+  trim(walletCache, WALLET_CACHE_MAX);
   // A failed run isn't cached: the next request tries again.
   entry.promise.catch(() => {
     if (walletCache.get(key) === entry) walletCache.delete(key);
@@ -713,6 +714,7 @@ const historyCache = new Map<
   { fetchedAt: number; points: HistoryPoint[] }
 >();
 const HISTORY_CONCURRENCY = 6;
+const HISTORY_CACHE_MAX = 5000;
 
 async function getHistory(
   slug: string,
@@ -726,7 +728,10 @@ async function getHistory(
   const { points } = await getJson<{ points: HistoryPoint[] }>(
     `/market/${encodeURIComponent(slug)}/history?range=${range}`,
   );
+  // Deleted first, so it goes to the back of the line for trimming.
+  historyCache.delete(key);
   historyCache.set(key, { fetchedAt: Date.now(), points });
+  trim(historyCache, HISTORY_CACHE_MAX);
   return points;
 }
 
@@ -760,6 +765,7 @@ type TransferPage = {
 const TRANSFERS_TTL_MS = 5 * 60 * 1000;
 /** Pages read per request, so a huge wallet can't run up objekt.top's load. */
 const TRANSFER_PAGES_PER_READ = 10;
+const TRANSFER_LOGS_MAX = 100;
 const transferLogs = new Map<string, TransferLog>();
 
 async function transferPage(
@@ -807,6 +813,7 @@ async function walletTransfers(
       cursor: undefined,
     };
     transferLogs.set(address, log);
+    trim(transferLogs, TRANSFER_LOGS_MAX);
   } else if (Date.now() - log.fetchedAt > TRANSFERS_TTL_MS) {
     // New transfers since the last read: stop at the first one we know.
     const fresh: WalletTransfer[] = [];
