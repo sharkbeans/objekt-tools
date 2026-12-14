@@ -67,15 +67,10 @@ function CardFace({
 }
 
 /* ------------------------------------------------------------------ */
-/* Loading: the S mark traces itself, fills, then the stage fades out. */
+/* Loading: the chosen objekt dims while cards sweep past, then fades.  */
 /* ------------------------------------------------------------------ */
 
 const sweepCards = Array.from({ length: 10 }, (_, i) => `sweep-${i}`);
-
-const markPaths = [
-  "M22 33 L50 15 L50 35 L22 53 Z",
-  "M10 49 L38 31 L38 51 L10 69 Z",
-];
 
 export function LoadingStage({
   card,
@@ -86,31 +81,15 @@ export function LoadingStage({
 }) {
   const scope = useSequence(
     () => [
-      ["[data-mark]", { opacity: [0, 1] }, { duration: 0.2, at: 0 }],
       [
-        "[data-mark-path]",
-        { pathLength: [0, 1] },
-        { duration: 0.65, ease: [0.65, 0, 0.35, 1], at: 0.05 },
-      ],
-      [
-        "[data-mark-path]",
-        { fillOpacity: [0, 1] },
-        { duration: 0.25, ease: "easeOut", at: 0.65 },
-      ],
-      [
-        "[data-mark]",
-        { scale: [1, 1.08, 1] },
-        { duration: 0.35, ease: "easeOut", at: 0.7 },
-      ],
-      [
-        "[data-mark-path]",
-        { fillOpacity: [1, 0], pathLength: [1, 0] },
-        { duration: 0.35, ease: "easeIn", at: 1.15 },
+        "[data-loader-card]",
+        { scale: [1, 1.03, 1] },
+        { duration: 0.7, ease: "easeInOut", at: 0 },
       ],
       [
         "[data-loader]",
         { opacity: [1, 0], scale: [1, 0.96] },
-        { duration: 0.3, ease: "easeIn", at: 1.3 },
+        { duration: 0.3, ease: "easeIn", at: 0.7 },
       ],
     ],
     onComplete,
@@ -124,26 +103,9 @@ export function LoadingStage({
             <CardFace key={key} className={fx.loaderSweepCard} />
           ))}
         </div>
-        <div className={fx.loaderCard}>{card}</div>
-        <svg
-          data-mark
-          className={fx.mark}
-          viewBox="0 0 60 84"
-          aria-hidden="true"
-        >
-          {markPaths.map((d) => (
-            <path
-              key={d}
-              data-mark-path
-              d={d}
-              fill="white"
-              fillOpacity={0}
-              stroke="white"
-              strokeWidth={2}
-              strokeLinejoin="round"
-            />
-          ))}
-        </svg>
+        <div data-loader-card className={fx.loaderCard}>
+          {card}
+        </div>
       </div>
     </div>
   );
@@ -156,6 +118,13 @@ export function LoadingStage({
 const RING_COUNT = 12;
 const BURST_COUNT = 16;
 const ringCards = Array.from({ length: RING_COUNT }, (_, i) => `ring-${i}`);
+// The ring stops at -240deg, which leaves card 8 (8 * 30deg) facing front.
+const RING_END = -240;
+const FRONT_CARD = 8;
+// Where that front card lands on screen, from the ring's perspective,
+// radius and tilt (see .ringStage/.ring): ~1.43x size, ~60px below centre.
+const FRONT_SCALE = 1.43;
+const FRONT_Y = 60;
 
 export function CarouselStage({ onComplete }: { onComplete: () => void }) {
   const [burst] = useState(() => {
@@ -188,12 +157,12 @@ export function CarouselStage({ onComplete }: { onComplete: () => void }) {
       ],
       [
         "[data-ring]",
-        { rotateX: [-7, -7], rotateY: [140, -250] },
+        { rotateX: [-7, -7], rotateY: [140, RING_END] },
         { duration: 1.75, ease: [0.3, 0.6, 0.25, 1], at: 0 },
       ],
       // Cards drop out of the ring until one is left in the middle.
       [
-        "[data-ring-card]",
+        "[data-ring-card]:not([data-front])",
         { opacity: [1, 0] },
         {
           duration: 0.18,
@@ -201,15 +170,18 @@ export function CarouselStage({ onComplete }: { onComplete: () => void }) {
           delay: (i: number) => ((i * 7) % RING_COUNT) * 0.03,
         },
       ],
+      // Swap the front ring card for a flat copy in the same spot, then
+      // pull it to the centre and shrink it.
       [
         "[data-hero]",
-        { opacity: [0, 1], scale: [1.15, 1] },
-        { duration: 0.3, ease: "easeOut", at: 1.55 },
+        { opacity: [0, 1], scale: FRONT_SCALE, y: FRONT_Y, rotate: -3 },
+        { duration: 0.01, at: 1.8 },
       ],
+      ["[data-front]", { opacity: [1, 0] }, { duration: 0.01, at: 1.81 }],
       [
         "[data-hero]",
-        { scale: [1, 0.62], rotate: [0, -4] },
-        { duration: 0.45, ease: [0.65, 0, 0.35, 1], at: 1.85 },
+        { scale: [FRONT_SCALE, 0.57], y: [FRONT_Y, 0], rotate: [-3, -4] },
+        { duration: 0.5, ease: [0.65, 0, 0.35, 1], at: 1.85 },
       ],
       // Burst into a loose pile of 16.
       ["[data-hero]", { opacity: 0 }, { duration: 0.05, at: 2.55 }],
@@ -218,7 +190,9 @@ export function CarouselStage({ onComplete }: { onComplete: () => void }) {
       seq.push([
         `[data-burst="${i}"]`,
         {
-          opacity: [1, 1, 0],
+          // Starts at 0: in a timeline the first keyframe holds until the
+          // segment begins, so a leading 1 would show the card all along.
+          opacity: [0, 1, 1, 0],
           x: [0, b.x],
           y: [0, b.y],
           rotate: [-4, b.rotate],
@@ -227,7 +201,7 @@ export function CarouselStage({ onComplete }: { onComplete: () => void }) {
         {
           duration: 0.5,
           ease: [0.16, 1, 0.3, 1],
-          opacity: { duration: 0.5, times: [0, 0.75, 1] },
+          opacity: { duration: 0.5, times: [0, 0.01, 0.75, 1] },
           at: 2.55 + i * 0.008,
         },
       ]);
@@ -243,6 +217,7 @@ export function CarouselStage({ onComplete }: { onComplete: () => void }) {
             <CardFace
               key={key}
               data-ring-card
+              data-front={i === FRONT_CARD ? "" : undefined}
               className={fx.ringCard}
               style={
                 {
