@@ -1049,23 +1049,29 @@ export function SpinClient() {
                           styles.mysteryCardSelected,
                       )}
                       style={{ "--i": index } as CSSProperties}
-                      onClick={() => setPendingPickIndex(index)}
+                      onClick={() =>
+                        fastSpin
+                          ? pickMysteryCard(index)
+                          : setPendingPickIndex(index)
+                      }
                       ariaPressed={pendingPickIndex === index}
                     />
                   ))}
                 </div>
-                <Button
-                  type="button"
-                  className={cn(styles.primaryButton, styles.pickButton)}
-                  onClick={() => {
-                    if (pendingPickIndex !== null) {
-                      pickMysteryCard(pendingPickIndex);
-                    }
-                  }}
-                  disabled={pendingPickIndex === null}
-                >
-                  Select
-                </Button>
+                {!fastSpin && (
+                  <Button
+                    type="button"
+                    className={cn(styles.primaryButton, styles.pickButton)}
+                    onClick={() => {
+                      if (pendingPickIndex !== null) {
+                        pickMysteryCard(pendingPickIndex);
+                      }
+                    }}
+                    disabled={pendingPickIndex === null}
+                  >
+                    Select
+                  </Button>
+                )}
               </div>
             )}
 
