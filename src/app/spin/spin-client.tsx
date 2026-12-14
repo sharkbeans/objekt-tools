@@ -44,6 +44,8 @@ interface SpinRewardStat {
   recipients: number;
 }
 
+const fastSpinStorageKey = "spin:fast";
+
 const seasonOrder = [
   "Atom",
   "Binary",
@@ -150,6 +152,23 @@ function rollWeighted(
 
 type SpinWeight = { outcome: SpinClass | "Fail"; chance: number };
 
+// From tripleS Binary02 onward (and artms Ever01), Spin dropped SCO: only
+// PCO, FCO and Fail remain.
+const noSpecialRates: SpinWeight[] = [
+  { outcome: "First", chance: 90.63 },
+  { outcome: "Premier", chance: 0.06 },
+  { outcome: "Fail", chance: 9.31 },
+];
+
+// True for tripleS seasons from Binary02 on (Binary02, Cream02, Divine02, …,
+// and every cycle after 02).
+function isTriplesBinary02OrLater(season: string) {
+  const { cycle, rank } = parseSeason(season);
+  if (cycle === 999) return false;
+  if (cycle !== 2) return cycle > 2;
+  return rank >= seasonOrder.indexOf("Binary");
+}
+
 // Per-season spin probabilities sourced from official Cosmo spin info.
 // Key format: "artist::Season##" (artist lowercased, season as stored in indexer).
 const spinRates: Record<string, SpinWeight[]> = {
@@ -185,16 +204,6 @@ const spinRates: Record<string, SpinWeight[]> = {
     { outcome: "Premier", chance: 0.06 },
     { outcome: "Fail", chance: 9.31 },
   ],
-  "triples::Binary02": [
-    { outcome: "First", chance: 90.63 },
-    { outcome: "Premier", chance: 0.06 },
-    { outcome: "Fail", chance: 9.31 },
-  ],
-  "triples::Cream02": [
-    { outcome: "First", chance: 90.63 },
-    { outcome: "Premier", chance: 0.06 },
-    { outcome: "Fail", chance: 9.31 },
-  ],
   "artms::Atom01": [
     { outcome: "First", chance: 87.5 },
     { outcome: "Special", chance: 3.13 },
@@ -217,11 +226,7 @@ const spinRates: Record<string, SpinWeight[]> = {
     { outcome: "Premier", chance: 0.06 },
     { outcome: "Fail", chance: 9.31 },
   ],
-  "artms::Ever01": [
-    { outcome: "First", chance: 90.63 },
-    { outcome: "Premier", chance: 0.06 },
-    { outcome: "Fail", chance: 9.31 },
-  ],
+  "artms::Ever01": noSpecialRates,
 };
 
 // idntt rates are uniform across all seasons.
@@ -254,6 +259,9 @@ function preloadImage(url: string | null) {
 function getWeightsForSelection(artist: string, season: string): SpinWeight[] {
   const normalizedArtist = artist.toLowerCase();
   if (normalizedArtist === "idntt") return idnttRates;
+  if (normalizedArtist === "triples" && isTriplesBinary02OrLater(season)) {
+    return noSpecialRates;
+  }
   return spinRates[`${normalizedArtist}::${season}`] ?? fallbackRates;
 }
 
@@ -547,6 +555,19 @@ export function SpinClient() {
   const [revealedGridOpen, setRevealedGridOpen] = useState(false);
   const [selectTab, setSelectTab] = useState<ArtistTab>("triples");
   const [memberOrder, setMemberOrder] = useState<Record<string, string[]>>({});
+  const [fastSpin, setFastSpin] = useState(false);
+
+  useEffect(() => {
+    setFastSpin(window.localStorage.getItem(fastSpinStorageKey) === "1");
+  }, []);
+
+  function toggleFastSpin() {
+    setFastSpin((current) => {
+      const next = !current;
+      window.localStorage.setItem(fastSpinStorageKey, next ? "1" : "0");
+      return next;
+    });
+  }
 
   useEffect(() => {
     document.body.dataset.page = "spin";
@@ -705,6 +726,14 @@ export function SpinClient() {
     setPendingPickIndex(null);
     setRevealedGridOpen(false);
 
+    if (fastSpin) {
+      setPreGeneratedResults(
+        buildProportionalGrid(selected, poolsByArtistSeason),
+      );
+      setStage("grid");
+      return;
+    }
+
     window.setTimeout(() => setStage("carousel"), 200);
     window.setTimeout(() => {
       const all16 = buildProportionalGrid(selected, poolsByArtistSeason);
@@ -719,6 +748,13 @@ export function SpinClient() {
     setPickedIndex(index);
     setPendingPickIndex(null);
     setRevealedGridOpen(false);
+
+    if (fastSpin) {
+      setResult(preGeneratedResults[index]);
+      setGridResults(preGeneratedResults);
+      setStage("done");
+      return;
+    }
 
     window.setTimeout(() => {
       const chosenResult = preGeneratedResults[index];
@@ -790,6 +826,21 @@ export function SpinClient() {
               >
                 <ChevronLeftIcon className="size-5" />
               </Link>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={fastSpin}
+                className={cn(
+                  styles.fastToggle,
+                  fastSpin && styles.fastToggleOn,
+                )}
+                onClick={toggleFastSpin}
+              >
+                Fast spin
+                <span className={styles.fastToggleTrack} aria-hidden="true">
+                  <span className={styles.fastToggleThumb} />
+                </span>
+              </button>
             </header>
 
             <div className={styles.centerStack}>
@@ -942,7 +993,9 @@ export function SpinClient() {
         )}
 
         {page === "run" && (
-          <section className={styles.runStage}>
+          <section
+            className={cn(styles.runStage, fastSpin && styles.runStageFast)}
+          >
             {stage === "loading" && (
               <div className={styles.stageLoader}>
                 <div className={styles.loadingFan} aria-hidden="true">
