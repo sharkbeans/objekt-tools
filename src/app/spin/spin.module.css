@@ -97,6 +97,8 @@
 
 .fastToggle {
   display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
   border-radius: 999px;
@@ -119,7 +121,11 @@
   outline-offset: 2px;
 }
 
-.fastToggleTrack {
+/* Two classes deep so .header span (top margin, color) can't reach these. */
+.fastToggle .fastToggleTrack {
+  display: block;
+  margin: 0;
+  flex: 0 0 auto;
   position: relative;
   width: 30px;
   height: 18px;
@@ -128,7 +134,9 @@
   transition: background 0.15s;
 }
 
-.fastToggleThumb {
+.fastToggle .fastToggleThumb {
+  display: block;
+  margin: 0;
   position: absolute;
   top: 2px;
   left: 2px;
