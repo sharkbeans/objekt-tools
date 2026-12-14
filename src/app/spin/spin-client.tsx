@@ -9,12 +9,14 @@ import {
   SparklesIcon,
   XIcon,
 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import styles from "./spin.module.css";
+import { CarouselStage, LoadingStage, RevealStage } from "./spin-stages";
 
 type SpinClass = "First" | "Basic" | "Special" | "Premier" | "Unit";
 type PageState = "spin" | "select" | "run";
@@ -57,17 +59,12 @@ const seasonOrder = [
   "Autumn",
   "Winter",
 ];
-const carouselCards = Array.from(
-  { length: 8 },
-  (_, index) => `carousel-${index}`,
-);
 const idleCards = Array.from({ length: 14 }, (_, index) => `idle-${index}`);
 const idleTrackCards = [...idleCards, ...idleCards.map((card) => `${card}-b`)];
 const mysteryCards = Array.from(
   { length: 16 },
   (_, index) => `mystery-${index}`,
 );
-const shardPieces = Array.from({ length: 18 }, (_, index) => `shard-${index}`);
 const fallbackRewardStats: SpinRewardStat[] = [
   { artist: "tripleS", className: "First", recipients: 0 },
   { artist: "tripleS", className: "Special", recipients: 0 },
@@ -493,16 +490,6 @@ function PurpleCard({
   );
 }
 
-function ObjektMark() {
-  return (
-    <div className={styles.objektMark} aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </div>
-  );
-}
-
 function ResultTile({
   result,
   selected,
@@ -512,7 +499,9 @@ function ResultTile({
   selected: boolean;
   index: number;
 }) {
-  const style = { "--delay": `${index * 42}ms` } as CSSProperties;
+  // Column-major wave: each column flips a beat after the one to its left.
+  const delay = 150 + (index % 4) * 110 + Math.floor(index / 4) * 35;
+  const style = { "--delay": `${delay}ms` } as CSSProperties;
 
   return (
     <div
@@ -523,14 +512,21 @@ function ResultTile({
       )}
       style={style}
     >
-      {result.kind === "objekt" && result.objekt ? (
-        <>
-          {selected && <span className={styles.resultGetBadge}>Get</span>}
-          <ObjektCard objekt={result.objekt} />
-        </>
-      ) : (
-        <EmptyObjekt />
-      )}
+      <div className={styles.tileFlip}>
+        <div className={styles.tileFace}>
+          {result.kind === "objekt" && result.objekt ? (
+            <>
+              {selected && <span className={styles.resultGetBadge}>Get</span>}
+              <ObjektCard objekt={result.objekt} />
+            </>
+          ) : (
+            <EmptyObjekt />
+          )}
+        </div>
+        <div className={cn(styles.tileFace, styles.cardBack, styles.tileBack)}>
+          <span className={styles.cardLogo} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -556,6 +552,9 @@ export function SpinClient() {
   const [selectTab, setSelectTab] = useState<ArtistTab>("triples");
   const [memberOrder, setMemberOrder] = useState<Record<string, string[]>>({});
   const [fastSpin, setFastSpin] = useState(false);
+  const reducedMotion = useReducedMotion();
+  // Reduced-motion users get the fast-spin path: no sequence at all.
+  const instantSpin = fastSpin || reducedMotion === true;
 
   useEffect(() => {
     setFastSpin(window.localStorage.getItem(fastSpinStorageKey) === "1");
@@ -726,48 +725,45 @@ export function SpinClient() {
     setPendingPickIndex(null);
     setRevealedGridOpen(false);
 
-    if (fastSpin) {
+    if (instantSpin) {
       setPreGeneratedResults(
         buildProportionalGrid(selected, poolsByArtistSeason),
       );
       setStage("grid");
-      return;
     }
+    // Otherwise LoadingStage -> CarouselStage run and hand off via onComplete.
+  }
 
-    window.setTimeout(() => setStage("carousel"), 200);
-    window.setTimeout(() => {
-      const all16 = buildProportionalGrid(selected, poolsByArtistSeason);
-      setPreGeneratedResults(all16);
-      setStage("grid");
-    }, 1900);
+  function finishCarousel() {
+    if (!selected) return;
+    setPreGeneratedResults(
+      buildProportionalGrid(selected, poolsByArtistSeason),
+    );
+    setStage("grid");
   }
 
   function pickMysteryCard(index: number) {
     if (!selected || !preGeneratedResults) return;
-    setStage("loading");
+    const chosenResult = preGeneratedResults[index];
     setPickedIndex(index);
     setPendingPickIndex(null);
     setRevealedGridOpen(false);
+    setResult(chosenResult);
+    setGridResults(preGeneratedResults);
 
-    if (fastSpin) {
-      setResult(preGeneratedResults[index]);
-      setGridResults(preGeneratedResults);
+    if (instantSpin) {
       setStage("done");
       return;
     }
 
-    window.setTimeout(() => {
-      const chosenResult = preGeneratedResults[index];
-      if (chosenResult.kind === "objekt" && chosenResult.objekt) {
-        preloadImage(getObjektBackImage(chosenResult.objekt));
-      }
-
-      setResult(chosenResult);
-      setGridResults(preGeneratedResults);
-
-      setStage("reveal");
-      window.setTimeout(() => setStage("done"), 5000);
-    }, 200);
+    // The objekt only appears ~3s in, after the shatter: plenty of time.
+    if (chosenResult.kind === "objekt" && chosenResult.objekt) {
+      preloadImage(
+        chosenResult.objekt.frontImage || chosenResult.objekt.thumbnailImage,
+      );
+      preloadImage(getObjektBackImage(chosenResult.objekt));
+    }
+    setStage("reveal");
   }
 
   function resetSpin() {
@@ -785,33 +781,30 @@ export function SpinClient() {
     result?.kind === "objekt" && result.objekt ? (
       <ObjektCard objekt={result.objekt} className={styles.revealedCard} />
     ) : (
-      <EmptyObjekt className={cn(styles.revealedCard, styles.revealedBroken)} />
+      <EmptyObjekt className={styles.revealedCard} />
     );
   const rewardStat = rewardStats[rewardStatIndex] ?? fallbackRewardStats[0];
-  const loadingCard = selected ? (
-    <ObjektCard objekt={selected} className={styles.loadingObjekt} muted />
-  ) : null;
-  const successBackImage =
+  const loadingCard = selected ? <ObjektCard objekt={selected} muted /> : null;
+  const revealFront =
+    result?.kind === "objekt" && result.objekt ? (
+      // biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets.
+      <img
+        src={result.objekt.frontImage || result.objekt.thumbnailImage}
+        alt=""
+      />
+    ) : (
+      <EmptyObjekt />
+    );
+  const revealBackImage =
     result?.kind === "objekt" && result.objekt
       ? getObjektBackImage(result.objekt)
       : null;
-  const successRevealCard =
-    result?.kind === "objekt" && result.objekt ? (
-      <div className={styles.objektInspect}>
-        {/* biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets. */}
-        <img
-          className={cn(styles.inspectFace, styles.inspectFront)}
-          src={result.objekt.frontImage || result.objekt.thumbnailImage}
-          alt=""
-        />
-        {/* biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets. */}
-        <img
-          className={cn(styles.inspectFace, styles.inspectBack)}
-          src={successBackImage ?? result.objekt.backImage}
-          alt=""
-        />
-      </div>
-    ) : null;
+  const revealBack = revealBackImage ? (
+    // biome-ignore lint/performance/noImgElement: Indexer image URLs are already optimized card assets.
+    <img src={revealBackImage} alt="" />
+  ) : (
+    <PurpleCard disabled />
+  );
 
   return (
     <div className={styles.shell}>
@@ -994,46 +987,17 @@ export function SpinClient() {
 
         {page === "run" && (
           <section
-            className={cn(styles.runStage, fastSpin && styles.runStageFast)}
+            className={cn(styles.runStage, instantSpin && styles.runStageFast)}
           >
             {stage === "loading" && (
-              <div className={styles.stageLoader}>
-                <div className={styles.loadingFan} aria-hidden="true">
-                  {carouselCards.map((card, index) => (
-                    <PurpleCard
-                      key={card}
-                      className={styles.loadingFanCard}
-                      style={
-                        {
-                          "--i": index,
-                          "--mid": (carouselCards.length - 1) / 2,
-                        } as CSSProperties
-                      }
-                      disabled
-                    />
-                  ))}
-                </div>
-                {loadingCard}
-                <ObjektMark />
-              </div>
+              <LoadingStage
+                card={loadingCard}
+                onComplete={() => setStage("carousel")}
+              />
             )}
 
             {stage === "carousel" && (
-              <div className={styles.carouselTrack}>
-                {carouselCards.map((card, index) => (
-                  <PurpleCard
-                    key={card}
-                    className={styles.carouselCard}
-                    style={
-                      {
-                        "--i": index,
-                        "--mid": (carouselCards.length - 1) / 2,
-                      } as CSSProperties
-                    }
-                    disabled
-                  />
-                ))}
-              </div>
+              <CarouselStage onComplete={finishCarousel} />
             )}
 
             {stage === "grid" && (
@@ -1076,31 +1040,12 @@ export function SpinClient() {
             )}
 
             {stage === "reveal" && result && (
-              <div
-                className={cn(
-                  styles.revealStage,
-                  result.kind === "fail" && styles.revealStageBroken,
-                )}
-              >
-                <div className={styles.flare} />
-                <div className={styles.shards} aria-hidden="true">
-                  {shardPieces.map((shard) => (
-                    <span key={shard} />
-                  ))}
-                </div>
-                <div
-                  className={cn(
-                    styles.revealFlip,
-                    result.kind === "fail" && styles.revealFlipBroken,
-                  )}
-                >
-                  <div className={styles.revealInner}>
-                    <PurpleCard className={styles.revealBack} disabled />
-                    {result.kind === "fail" && resultCard}
-                  </div>
-                </div>
-                {successRevealCard}
-              </div>
+              <RevealStage
+                front={revealFront}
+                back={revealBack}
+                broken={result.kind === "fail"}
+                onComplete={() => setStage("done")}
+              />
             )}
 
             {stage === "done" &&

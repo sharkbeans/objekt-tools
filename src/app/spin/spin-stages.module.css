@@ -1,0 +1,290 @@
+/* Motion-driven spin stages (see spin-stages.tsx). Elements start in their
+   pre-animation state here; Motion takes over on mount. */
+
+.fill {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* ---------- Loading ---------- */
+
+.loader {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.loaderSweep {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: flex;
+  gap: 26px;
+  transform: translateY(-50%);
+  opacity: 0.22;
+  filter: brightness(0.55);
+  animation: loaderSweep 2.4s linear infinite;
+}
+
+.loaderSweepCard {
+  width: 118px;
+  flex: none;
+}
+
+.loaderCard {
+  position: relative;
+  width: min(48vw, 200px);
+  aspect-ratio: 2 / 3;
+  display: grid;
+}
+
+.loaderCard > :is(div, img, button) {
+  width: 100%;
+  height: 100%;
+}
+
+.mark {
+  position: absolute;
+  width: 74px;
+  height: auto;
+  opacity: 0;
+  overflow: visible;
+  filter: drop-shadow(0 0 12px rgb(255 255 255 / 0.4));
+}
+
+@keyframes loaderSweep {
+  from {
+    transform: translate(0, -50%);
+  }
+  to {
+    transform: translate(-144px, -50%);
+  }
+}
+
+/* ---------- Carousel ---------- */
+
+.ringStage {
+  --ring-r: 205px;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 680px;
+  perspective-origin: 50% 42%;
+  opacity: 0;
+}
+
+.ring {
+  position: relative;
+  width: 104px;
+  aspect-ratio: 2 / 3;
+  transform-style: preserve-3d;
+  transform: rotateX(-7deg);
+}
+
+.ringCard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: 6px;
+}
+
+.heroCard,
+.burstCard {
+  position: absolute;
+  width: 96px;
+  border-radius: 6px;
+  opacity: 0;
+}
+
+/* ---------- Reveal ---------- */
+
+.revealStage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.revealStage > * {
+  grid-area: 1 / 1;
+}
+
+.revealCardStage {
+  width: min(68vw, 288px);
+  aspect-ratio: 2 / 3;
+  perspective: 1100px;
+}
+
+.revealCard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+.revealFace {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.revealFaceBack {
+  transform: rotateY(180deg);
+}
+
+.revealFaceInner,
+.shard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+
+.revealFaceInner > span,
+.shard > span {
+  transform: scale(3.1);
+}
+
+.shineClip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.shine {
+  position: absolute;
+  inset: -20% -10%;
+  transform: translateX(-130%);
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.12) 42%,
+    rgb(255 255 255 / 0.75) 50%,
+    rgb(170 150 255 / 0.25) 56%,
+    transparent 68%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Absolutely centred so their size never stretches the stage's grid track. */
+.flare,
+.flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.flare {
+  width: 150vmax;
+  max-width: 900px;
+  height: 46px;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: center;
+  rotate: -42deg;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(255 255 255 / 0.95) 0%,
+    rgb(214 200 255 / 0.6) 18%,
+    rgb(126 75 255 / 0.22) 42%,
+    transparent 70%
+  );
+  filter: blur(3px);
+  mix-blend-mode: screen;
+}
+
+.flash {
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgb(255 255 255 / 0.95) 0%,
+    rgb(220 208 255 / 0.55) 24%,
+    rgb(126 75 255 / 0.18) 50%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+
+.shatter {
+  position: relative;
+  width: min(68vw, 288px);
+  aspect-ratio: 2 / 3;
+  perspective: 800px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shard {
+  box-shadow: none;
+  will-change: transform, opacity;
+}
+
+.result {
+  position: relative;
+  width: min(68vw, 288px);
+  aspect-ratio: 2 / 3;
+  perspective: 1100px;
+  opacity: 0;
+}
+
+.resultGlow {
+  position: absolute;
+  inset: -4%;
+  border-radius: 18px;
+  background: rgb(126 75 255 / 0.85);
+  filter: blur(26px);
+  opacity: 0.55;
+}
+
+.resultGlowBroken {
+  background: rgb(255 255 255 / 0.25);
+}
+
+.resultCard {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.resultFace {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.resultFace > :is(div, img, button) {
+  width: 100%;
+  height: 100%;
+}
+
+.resultFace img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.resultFaceBack {
+  transform: rotateY(180deg);
+}
