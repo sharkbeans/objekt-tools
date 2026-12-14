@@ -493,15 +493,12 @@ function PurpleCard({
 function ResultTile({
   result,
   selected,
-  index,
 }: {
   result: SpinResult;
   selected: boolean;
-  index: number;
 }) {
-  // Column-major wave: each column flips a beat after the one to its left.
-  const delay = 150 + (index % 4) * 110 + Math.floor(index / 4) * 35;
-  const style = { "--delay": `${delay}ms` } as CSSProperties;
+  // All unchosen cards turn over together, a beat after the page opens.
+  const style = { "--delay": "200ms" } as CSSProperties;
 
   return (
     <div
@@ -762,6 +759,13 @@ export function SpinClient() {
         chosenResult.objekt.frontImage || chosenResult.objekt.thumbnailImage,
       );
       preloadImage(getObjektBackImage(chosenResult.objekt));
+    }
+    // The unchosen cards flip over together on the result grid, so load
+    // them during the reveal rather than as they flip.
+    for (const other of preGeneratedResults) {
+      if (other !== chosenResult && other.objekt) {
+        preloadImage(other.objekt.frontImage || other.objekt.thumbnailImage);
+      }
     }
     setStage("reveal");
   }
@@ -1125,7 +1129,6 @@ export function SpinClient() {
                         key={`${mysteryCards[index]}-${gridResult.kind}-${gridResult.objekt?.collectionId ?? "broken"}`}
                         result={gridResult}
                         selected={index === pickedIndex}
-                        index={index}
                       />
                     ))}
                   </div>

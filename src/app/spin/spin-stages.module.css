@@ -59,19 +59,19 @@
 /* ---------- Carousel ---------- */
 
 .ringStage {
-  --ring-r: 205px;
+  /* Keep radius, perspective and tilt in step with CarouselStage. */
+  --ring-r: 225px;
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   perspective: 680px;
-  perspective-origin: 50% 42%;
   opacity: 0;
 }
 
 .ring {
   position: relative;
-  width: 104px;
+  width: 96px;
   aspect-ratio: 2 / 3;
   transform-style: preserve-3d;
   transform: rotateX(-7deg);
@@ -80,13 +80,27 @@
 .ringCard {
   position: absolute;
   inset: 0;
+  transform-style: preserve-3d;
+}
+
+.ringFace {
+  position: absolute;
+  inset: 0;
   width: 100%;
   border-radius: 6px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ringFaceBack {
+  transform: rotateY(180deg);
+  opacity: 0.3;
+  filter: blur(2px) brightness(0.7);
 }
 
 .heroCard {
   position: absolute;
-  width: 104px;
+  width: 96px;
   border-radius: 6px;
   opacity: 0;
 }
@@ -113,7 +127,7 @@
 }
 
 .revealCardStage {
-  width: min(68vw, 288px);
+  width: min(45vw, 190px);
   aspect-ratio: 2 / 3;
   perspective: 1100px;
 }
@@ -153,6 +167,11 @@
   transform: scale(3.1);
 }
 
+/* The back of the glass card shows the logo only faintly. */
+.revealFaceBack .revealFaceInner > span {
+  opacity: 0.25;
+}
+
 .shineClip {
   position: absolute;
   inset: 0;
@@ -188,11 +207,11 @@
 .flare {
   width: 150vmax;
   max-width: 900px;
-  height: 46px;
+  height: 100px;
   opacity: 0;
   pointer-events: none;
   transform-origin: center;
-  rotate: -42deg;
+  rotate: 42deg;
   background: radial-gradient(
     ellipse at center,
     rgb(255 255 255 / 0.95) 0%,
@@ -200,13 +219,13 @@
     rgb(126 75 255 / 0.22) 42%,
     transparent 70%
   );
-  filter: blur(3px);
+  filter: blur(10px);
   mix-blend-mode: screen;
 }
 
 .flash {
-  width: 340px;
-  height: 340px;
+  width: 300px;
+  height: 300px;
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
@@ -222,7 +241,7 @@
 
 .shatter {
   position: relative;
-  width: min(68vw, 288px);
+  width: min(45vw, 190px);
   aspect-ratio: 2 / 3;
   perspective: 800px;
   opacity: 0;
@@ -244,10 +263,10 @@
 
 .resultGlow {
   position: absolute;
-  inset: -4%;
-  border-radius: 18px;
-  background: rgb(126 75 255 / 0.85);
-  filter: blur(26px);
+  inset: -3%;
+  border-radius: 16px;
+  background: rgb(140 80 255 / 0.95);
+  filter: blur(18px);
   opacity: 0.55;
 }
 

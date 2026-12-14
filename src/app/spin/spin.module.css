@@ -566,8 +566,8 @@
   width: 100%;
   border-radius: 4px;
   transform-origin: center;
-  animation: gridIn 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: calc(var(--i) * 18ms);
+  animation: gridIn 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 4ms);
 }
 
 .mysteryCard:focus-visible {
@@ -671,7 +671,8 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0 18px rgb(126 75 255 / 0.92));
+  filter: drop-shadow(0 0 8px rgb(140 80 255 / 0.95))
+    drop-shadow(0 0 24px rgb(126 75 255 / 0.75));
 }
 
 .tiltWrapper {
@@ -776,13 +777,13 @@
   perspective: 600px;
 }
 
-/* Unchosen cards start face-down and flip over in a left-to-right wave. */
+/* Unchosen cards start face-down and all flip over together. */
 .tileFlip {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
   transform: rotateY(180deg);
-  animation: tileFlip 560ms cubic-bezier(0.3, 0.7, 0.25, 1.12) forwards;
+  animation: tileFlip 460ms cubic-bezier(0.45, 0, 0.3, 1) both;
   animation-delay: var(--delay);
 }
 
@@ -890,7 +891,7 @@
 @keyframes gridIn {
   0% {
     opacity: 0;
-    transform: scale(0.84);
+    transform: scale(0.96);
     filter: brightness(0.3);
   }
   60% {
@@ -965,13 +966,17 @@
 }
 
 @keyframes doneCardSettle {
+  /* The reveal ends with the card at 1.12x: shrink from there. Scale
+     inside transform, after the centring translate, so it stays centred. */
   0% {
-    scale: 1.035;
-    filter: drop-shadow(0 0 34px rgb(150 100 255 / 1));
+    transform: translate(-50%, -50%) scale(1.12);
+    filter: drop-shadow(0 0 10px rgb(150 90 255 / 1))
+      drop-shadow(0 0 30px rgb(126 75 255 / 0.9));
   }
   100% {
-    scale: 1;
-    filter: drop-shadow(0 0 18px rgb(126 75 255 / 0.92));
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 8px rgb(140 80 255 / 0.95))
+      drop-shadow(0 0 24px rgb(126 75 255 / 0.75));
   }
 }
 
