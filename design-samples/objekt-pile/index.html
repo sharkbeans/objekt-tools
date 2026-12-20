@@ -23,7 +23,8 @@ button,select{font:inherit;color:inherit}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 header{background:var(--band)}
 header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
-#setup{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#setup{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}
+#opts summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500;color:var(--mut)}
 label{display:grid;gap:2px;font-size:14px;color:var(--mut)}
 select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid var(--line);border-radius:10px;padding:0 10px}
 .chk{display:flex;align-items:center;gap:8px;min-height:44px}
@@ -74,7 +75,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 #hand .card.no{opacity:.45;cursor:default}
 #hand .card.twin{outline:3px solid #9ff;transform:translateY(-10px)}
 #hand .card:not(.no):hover{transform:translateY(-10px)}
-#over,#modal{position:absolute;inset:0;background:#2b0b23e6;display:grid;place-items:center;text-align:center;padding:16px;z-index:5}
+#over,#modal{position:fixed;inset:0;background:#2b0b23e6;display:grid;place-items:center;text-align:center;padding:16px;z-index:5}
 #over[hidden],#modal[hidden]{display:none}
 #over div,#modal div{display:grid;gap:12px;justify-items:center;max-width:420px}
 .seasons{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -88,7 +89,24 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 .row span:last-child{font-weight:700;text-align:right}
 #rules ul{padding-left:20px;margin:8px 0;display:grid;gap:6px;max-width:70ch}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
-@media(max-width:600px){#mid{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}#meta{justify-content:center}.seat{padding:8px}.row{grid-template-columns:7em minmax(0,1fr) 3.5em}}
+@media(max-width:600px){
+  header.band,#table.band{padding-block:10px}
+  h1{font-size:28px}
+  header p.mut{display:none}
+  #seats{gap:6px}.seat{padding:6px 8px;gap:0;border-radius:10px}.seat b{font-size:15px}
+  .backs{height:auto}.backs i{display:none}.backs span{margin:0;font-weight:500}
+  .say{min-height:0}
+  #mid{gap:12px;margin:10px 0}
+  #pile .card{--w:92px}
+  #target{font-size:16px}
+  #log li:nth-child(n+3){display:none}
+  #dock{position:sticky;bottom:0;z-index:3;background:var(--bg);margin-inline:-16px;padding:6px 16px 10px;border-top:1px solid var(--line)}
+  #actions{min-height:48px}
+  .big{min-height:48px;font-size:18px}
+  #hand{gap:6px;margin-top:6px;padding-bottom:0}
+  .card{--w:min(64px,calc((100vw - 56px)/5))}
+  .row{grid-template-columns:7em minmax(0,1fr) 3.5em}
+}
 </style>
 </head>
 <body>
@@ -98,7 +116,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
       <h1>Objekt Pile</h1>
       <p class="mut">Prototype: you against 3 bots. Get rid of your hand first.</p>
     </div>
-    <form id="setup">
+    <details id="opts" open><summary>Deck and rules</summary><form id="setup">
       <label>Your deck
         <select id="style">
           <option value="bias">Bias deck</option>
@@ -119,7 +137,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
       </label>
       <label class="chk"><input type="checkbox" id="timer" checked> 12s turn timer</label>
       <button class="btn" id="deal" type="submit">Deal new game</button>
-    </form>
+    </form></details>
   </div>
 </header>
 
@@ -134,10 +152,12 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
         <ol id="log"></ol>
       </div>
     </div>
-    <div id="you"><span id="status"></span><small id="mine"></small></div>
-    <div id="bar"><i id="timebar"></i></div>
-    <div id="actions"></div>
-    <div id="hand"></div>
+    <div id="dock">
+      <div id="you"><span id="status"></span><small id="mine"></small></div>
+      <div id="bar"><i id="timebar"></i></div>
+      <div id="actions"></div>
+      <div id="hand"></div>
+    </div>
   </div>
   <div id="over" hidden><div></div></div>
   <div id="modal" hidden><div></div></div>
@@ -441,8 +461,8 @@ function render(played) {
   $('seats').innerHTML = G.players.filter(p => !p.human).map(p => {
     const i = G.players.indexOf(p);
     return `<div class="seat ${G.turn === i && !G.over ? 'on' : ''}"><b>${p.name}</b><span class="tag">${STYLES[p.style].name}</span>
-      <div class="backs">${'<i></i>'.repeat(Math.min(p.hand.length, 7))}<span>${p.hand.length}</span></div>
-      <small>${p.deck.length} left in deck</small>${p.hand.length === 1 ? '<span class="warn">Last card</span>' : ''}<span class="say">${p.note}</span></div>`;
+      <div class="backs">${'<i></i>'.repeat(Math.min(p.hand.length, 7))}<span>${p.hand.length} card${p.hand.length === 1 ? '' : 's'}</span></div>
+      <small>${p.deck.length} in deck</small>${p.hand.length === 1 ? '<span class="warn">Last card</span>' : ''}<span class="say">${p.note}</span></div>`;
   }).join('');
   const top = G.pile.filter(c => c.kind === 'obj').at(-1);
   $('pile').innerHTML = cardHTML(top, played && top !== lastTop ? 'new' : '');
@@ -512,6 +532,7 @@ function start(e) {
   ui.pend.forEach(clearTimeout); ui.pend = [];
   clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null, phase: null, chain: null });
   $('over').hidden = true; $('modal').hidden = true;
+  if (e && matchMedia('(max-width:600px)').matches) { $('opts').open = false; $('table').scrollIntoView(); }
   state.style = $('style').value; state.member = $('member').value; state.chain = chainRule = $('chainrule').value; state.timer = $('timer').checked; save();
   const others = Object.keys(STYLES).filter(s => s !== state.style);
   const players = [mkPlayer('You', true, state.style, state.member), ...shuffle(others).map((s, i) => mkPlayer(BOTS[i], false, s))];
@@ -551,6 +572,7 @@ $('setup').onsubmit = start;
 function save() { window.claude?.hot?.snapshot?.(() => state); }
 function boot(d) {
   Object.assign(state, d || {});
+  if (matchMedia('(max-width:600px)').matches) $('opts').open = false;
   $('style').value = state.style; $('member').value = state.member; $('chainrule').value = state.chain; $('timer').checked = state.timer;
   $('style').onchange();
   start();
