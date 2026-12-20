@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Objekt Pile prototype</title>
+<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game played with objekt-style cards against three bots. Match the top card by season or member, optionally chain a second card, jump in out of turn with a twin card, and use Skip, Reverse, Gift +2 and Season change power cards. Includes a balance check that simulates hundreds of bot games to compare deck styles. A shedding game in the family of Crazy Eights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2b0b23;--band:#3a0f30;--felt:#4b1440;--ink:#fff3f8;--mut:#e7bfd3;--acc:#ff6a3d;--gold:#ffcf5a;--line:#ffffff26}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:clamp(24px,4vw,32px);line-height:1.1;margin:0 0 8px}
+p{margin:6px 0}
+small,.mut{color:var(--mut)}
+button,select{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{background:var(--band)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+#setup{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:2px;font-size:14px;color:var(--mut)}
+select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--acc);color:#2b0b23;font-weight:700;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+#table{background:radial-gradient(ellipse at 50% 40%,var(--felt),var(--bg) 75%);position:relative}
+#seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.seat{background:#00000033;border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:4px;align-content:start}
+.seat.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.seat b{font-size:16px}
+.tag{font-size:13px;color:var(--mut)}
+.backs{display:flex;height:34px;align-items:center}
+.backs i{width:22px;height:32px;border-radius:4px;background:linear-gradient(160deg,#ff8a5c,#c2185b);border:1px solid #fff6;margin-right:-12px}
+.backs span{margin-left:18px;font-weight:700}
+.say{font-size:13px;color:var(--gold);min-height:20px}
+.warn{font-size:13px;font-weight:700;color:#2b0b23;background:var(--gold);border-radius:6px;padding:0 6px;justify-self:start}
+#mid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;margin:20px 0}
+#pile .card{--w:clamp(110px,26vw,150px);cursor:default}
+#target{font-size:clamp(17px,2.4vw,20px);font-weight:500}
+#target .chip{display:inline-block;padding:0 8px;border-radius:6px;font-weight:700;color:#1b0b16}
+#meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mut);margin:6px 0}
+#log{list-style:none;margin:8px 0 0;padding:0;font-size:14px;color:var(--mut);display:grid;gap:2px}
+#log li:first-child{color:var(--ink)}
+#status{font-weight:700;font-size:18px}
+#bar{height:6px;background:#ffffff1a;border-radius:3px;overflow:hidden;margin:8px 0}
+#bar i{display:block;height:100%;width:0;background:var(--acc)}
+#actions{display:flex;flex-wrap:wrap;gap:10px;min-height:52px;align-items:center}
+.big{font-size:20px;min-height:56px;padding:0 28px;background:var(--gold)}
+@media (prefers-reduced-motion:no-preference){.big{animation:pulse .5s ease-in-out infinite alternate}#pile .card.new{animation:pop .3s ease-out}}
+@keyframes pulse{to{transform:scale(1.06)}}
+@keyframes pop{from{transform:scale(1.25) rotate(-6deg);opacity:.4}}
+#hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px;padding-bottom:8px}
+.card{--w:clamp(66px,17vw,96px);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.08);border:2px solid #ffffff55;padding:calc(var(--w)*.07);display:flex;flex-direction:column;text-align:left;position:relative;overflow:hidden;cursor:pointer;font-size:calc(var(--w)*.11);line-height:1.15;transition:transform .12s}
+.obj{background:linear-gradient(170deg,var(--s) 0 58%,color-mix(in srgb,var(--s),#000 30%) 58%);color:var(--f);box-shadow:inset calc(var(--w)*.06) 0 0 var(--m)}
+.obj .se{font-weight:700;opacity:.85}
+.obj .mem{font-weight:800;font-size:calc(var(--w)*.17);margin-top:auto;margin-bottom:auto;overflow-wrap:anywhere}
+.obj .no,.obj .ser,.obj .own{font-size:calc(var(--w)*.095);color:#fff}
+.obj .own{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj.premier{border:3px solid var(--gold);box-shadow:inset calc(var(--w)*.06) 0 0 var(--m),0 0 14px var(--gold)}
+.obj.special{border:3px solid #fff;box-shadow:inset calc(var(--w)*.06) 0 0 var(--m),0 0 14px #9ff}
+.badge{position:absolute;top:calc(var(--w)*.07);right:calc(var(--w)*.07);background:#1b0b16;color:var(--gold);border-radius:4px;padding:0 4px;font-weight:700;font-size:calc(var(--w)*.09)}
+.pow{background:#16060f;color:var(--ink);border-color:var(--acc);align-items:center;justify-content:center;gap:4px;text-align:center}
+.pow .g{font-size:calc(var(--w)*.38);font-weight:800;color:var(--acc);line-height:1}
+.pow .n{font-weight:500}
+#hand .card.ok{transform:translateY(-6px);border-color:var(--gold);outline:2px solid var(--gold)}
+#hand .card.no{opacity:.45;cursor:default}
+#hand .card.twin{outline:3px solid #9ff;transform:translateY(-10px)}
+#hand .card:not(.no):hover{transform:translateY(-10px)}
+#over,#modal{position:absolute;inset:0;background:#2b0b23e6;display:grid;place-items:center;text-align:center;padding:16px;z-index:5}
+#over[hidden],#modal[hidden]{display:none}
+#over div,#modal div{display:grid;gap:12px;justify-items:center;max-width:420px}
+.seasons{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.seasons button{min-height:48px;padding:0 16px;border-radius:10px;border:0;font-weight:700;color:#1b0b16;cursor:pointer}
+#you{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+#sim{background:var(--band)}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:6px 0}
+.track{background:#ffffff14;border-radius:6px;height:28px;position:relative}
+.track i{display:block;height:100%;border-radius:6px;background:var(--acc)}
+.track b{position:absolute;top:0;bottom:0;left:25%;border-left:2px dashed var(--gold)}
+.row span:last-child{font-weight:700;text-align:right}
+#rules ul{padding-left:20px;margin:8px 0;display:grid;gap:6px;max-width:70ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+@media(max-width:600px){#mid{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}#meta{justify-content:center}.seat{padding:8px}.row{grid-template-columns:7em minmax(0,1fr) 3.5em}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Objekt Pile</h1>
+      <p class="mut">Prototype: you against 3 bots. Get rid of your hand first.</p>
+    </div>
+    <form id="setup">
+      <label>Your deck
+        <select id="style">
+          <option value="bias">Bias deck</option>
+          <option value="mixed">Mixed collector</option>
+          <option value="season">Season stack</option>
+          <option value="whale">Whale picks</option>
+        </select>
+      </label>
+      <label>Bias member
+        <select id="member"></select>
+      </label>
+      <label>Chain rule
+        <select id="chainrule">
+          <option value="off">Off</option>
+          <option value="member">Same member, +1 card</option>
+          <option value="any">Season or member, +1 card</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="timer" checked> 12s turn timer</label>
+      <button class="btn" id="deal" type="submit">Deal new game</button>
+    </form>
+  </div>
+</header>
+
+<section id="table" class="band" aria-label="Game table">
+  <div class="wrap">
+    <div id="seats"></div>
+    <div id="mid">
+      <div id="pile"></div>
+      <div>
+        <div id="target"></div>
+        <div id="meta"></div>
+        <ol id="log"></ol>
+      </div>
+    </div>
+    <div id="you"><span id="status"></span><small id="mine"></small></div>
+    <div id="bar"><i id="timebar"></i></div>
+    <div id="actions"></div>
+    <div id="hand"></div>
+  </div>
+  <div id="over" hidden><div></div></div>
+  <div id="modal" hidden><div></div></div>
+</section>
+
+<section id="sim" class="band">
+  <div class="wrap">
+    <h2>Balance check: do whale decks win more?</h2>
+    <p class="mut">Runs bot-only games with one of each deck style at the table. Fair is about 25% each (dashed line).</p>
+    <p><button class="btn" id="run">Simulate 1,000 games</button> <small id="simnote"></small></p>
+    <div id="bars"></div>
+  </div>
+</section>
+
+<section id="rules" class="band">
+  <div class="wrap cols">
+    <div>
+      <h2>How to play</h2>
+      <ul>
+        <li>Everyone plays from their own deck: 10 objekts plus the same 4 power cards. You start with 5 and draw only from your own deck.</li>
+        <li>Match the top objekt by season or member. Can't play? Draw one, then play it or pass.</li>
+        <li>Chain (optional rule): after an objekt, play one more objekt of the same member, or of the same season or member, straight away.</li>
+        <li>Jump in: when someone plays an objekt and you hold the same member and season, hit Jump in to play it out of turn. Play continues from you.</li>
+        <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget.</li>
+        <li>Your last card must be a normal objekt, never a power or star card.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Special cards</h2>
+      <ul>
+        <li>Special (Spotlight): play on anything. The next player must match its member.</li>
+        <li>Premier (Encore): play on anything, then play one more card.</li>
+        <li>Max 2 Special or Premier per deck.</li>
+        <li>Power cards (Skip, Reverse, Gift +2, Season change) can be played any time on your turn. They don't change the top objekt. Answer a Gift +2 with your own to pass it on, stacked.</li>
+      </ul>
+      <p class="mut">Sample objekts with made-up numbers and serials; real inventories come later.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SEASONS = ['Atom01', 'Binary01', 'Cream01', 'Divine01', 'Ever01'];
+const SC = { Atom01: ['#FFDD00', '#1d1400'], Binary01: ['#75FB4C', '#06200a'], Cream01: ['#FF7477', '#2a0508'], Divine01: ['#B400FF', '#ffffff'], Ever01: ['#33ECFD', '#001d22'] };
+const MEMBERS = ['SeoYeon', 'HyeRin', 'JiWoo', 'ChaeYeon', 'YooYeon', 'SooMin', 'NaKyoung', 'Kaede'];
+const MC = { SeoYeon: '#22AEFF', HyeRin: '#9200FF', JiWoo: '#FFF800', ChaeYeon: '#98F21D', YooYeon: '#DB0C74', SooMin: '#FC83A4', NaKyoung: '#6799A0', Kaede: '#FFC935' };
+const POW = { skip: ['⊘', 'Skip'], rev: ['⇄', 'Reverse'], plus2: ['+2', 'Gift +2'], season: ['◐', 'Season change'] };
+const BOTS = ['Kiwi', 'Moss', 'Pebble'];
+const TURN_MS = 12000;
+let chainRule = 'off'; // off | member | any: one extra objekt after an objekt
+
+let uid = 0;
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const star = c => c.kind === 'obj' && (c.cls === 'Special' || c.cls === 'Premier');
+const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member && h.season === c.season;
+const times = (n, f) => Array.from({ length: n }, f);
+
+function obj(member, season, cls, owner) {
+  const base = { First: 100, Double: 200, Special: 300, Premier: 400 }[cls];
+  return { id: ++uid, kind: 'obj', member, season, cls, owner,
+    no: (base + 1 + Math.floor(Math.random() * 8)) + 'Z',
+    serial: String(1 + Math.floor(Math.random() * (cls === 'Premier' ? 800 : 30000))).padStart(5, '0') };
+}
+
+const STYLES = {
+  bias: { name: 'Bias deck', make: (o, m) => SEASONS.flatMap(s => [obj(m, s, 'First', o), obj(m, s, 'First', o)]) },
+  mixed: { name: 'Mixed collector', make: o => times(10, () => obj(rnd(MEMBERS), rnd(SEASONS), 'First', o)) },
+  season: { name: 'Season stack', make: (o, m, s) => times(10, () => obj(rnd(MEMBERS), s, 'First', o)) },
+  whale: { name: 'Whale picks', make: o => [obj(rnd(MEMBERS), rnd(SEASONS), 'Premier', o), obj(rnd(MEMBERS), rnd(SEASONS), 'Special', o),
+    ...times(8, () => obj(rnd(MEMBERS), rnd(SEASONS), rnd(['First', 'First', 'Double']), o))] },
+};
+
+function mkPlayer(name, human, style, member, season) {
+  const deck = shuffle([...STYLES[style].make(name, member || rnd(MEMBERS), season || rnd(SEASONS)),
+    ...Object.keys(POW).map(p => ({ id: ++uid, kind: 'pow', p, owner: name }))]);
+  return { name, human, style, deck, hand: deck.splice(0, 5), note: '' };
+}
+
+// ---------- engine ----------
+let G = null, fast = false, gameNo = 0;
+const ui = { act: null, phase: null, chain: null, jump: null, prompt: null, timer: null, pend: [] };
+const sleep = ms => fast ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+const nextIdx = (i, steps = 1) => { const n = G.players.length; return ((i + G.dir * steps) % n + n) % n; };
+function say(t, pi) { if (fast) return; G.log.unshift(t); G.log.length = Math.min(G.log.length, 5); if (pi != null) G.players[pi].note = t; }
+function drawN(p, n) { let k = 0; while (k < n && p.deck.length) { p.hand.push(p.deck.shift()); k++; } return k; }
+
+function newGame(players) {
+  G = { players, pile: [], target: null, turn: Math.floor(Math.random() * players.length), dir: 1, pending: 0, log: [], over: false, winner: null, turns: 0, passes: 0, id: ++gameNo };
+  const start = obj(rnd(MEMBERS), rnd(SEASONS), 'First', 'opening card');
+  G.pile.push(start);
+  G.target = { season: start.season, member: start.member, lock: null };
+}
+
+function canPlay(c, p, chain) {
+  if (p.hand.length === 1 && (c.kind === 'pow' || star(c))) return false;
+  if (chain) return c.kind === 'obj' && !star(c) && (c.member === chain.member || (chainRule === 'any' && c.season === chain.season));
+  if (G.pending) return c.kind === 'pow' && c.p === 'plus2';
+  if (c.kind === 'pow' || star(c)) return true;
+  const t = G.target;
+  if (t.lock === 'member') return c.member === t.member;
+  if (t.lock === 'season') return c.season === t.season;
+  return c.season === t.season || c.member === t.member;
+}
+
+async function doPlay(pi, c) {
+  const p = G.players[pi];
+  p.hand.splice(p.hand.indexOf(c), 1);
+  G.pile.push(c);
+  G.passes = 0;
+  const r = { skip: false, extra: null };
+  if (c.kind === 'pow') {
+    if (c.p === 'skip') { r.skip = true; say(`${p.name} skips ${G.players[nextIdx(pi)].name}`, pi); }
+    if (c.p === 'rev') { G.dir *= -1; say(`${p.name} reverses the order`, pi); }
+    if (c.p === 'plus2') { G.pending += 2; say(`${p.name} gifts +2 (now +${G.pending})`, pi); }
+    if (c.p === 'season') {
+      const s = p.human ? await pickSeason() : botSeason(p);
+      G.target = { season: s, member: null, lock: 'season' };
+      say(`${p.name} changes the season to ${s}`, pi);
+    }
+  } else {
+    G.target = { season: c.season, member: c.member, lock: c.cls === 'Special' ? 'member' : null };
+    if (c.cls === 'Special') say(`${p.name}: Spotlight on ${c.member}!`, pi);
+    else if (c.cls === 'Premier') { r.extra = 'encore'; say(`${p.name}: Premier encore!`, pi); }
+    else { r.extra = 'chain'; say(`${p.name} plays ${c.season} ${c.member}`, pi); }
+  }
+  render(true);
+  await sleep(350);
+  return r;
+}
+
+async function loop(id) {
+  while (G && G.id === id && !G.over) {
+    G.turns++;
+    const stuck = G.passes >= G.players.length * 2 && G.players.every(p => !p.deck.length);
+    if (G.turns > 400 || stuck) { finish(G.players.reduce((b, p, i) => p.hand.length < G.players[b].hand.length ? i : b, 0), true); break; }
+    await turn();
+  }
+}
+
+async function turn() {
+  const id = G.id, pi = G.turn, p = G.players[pi];
+  let phase = G.pending ? 'pending' : 'main', chain = null, skip = false, chained = 0;
+  render();
+  if (!p.human) await sleep(700);
+  for (;;) {
+    const act = p.human ? await humanAct(phase, chain) : botAct(pi, phase, chain);
+    if (G.id !== id) return;
+    if (act.type === 'draw') {
+      if (phase === 'pending') { const n = drawN(p, G.pending); say(`${p.name} takes +${G.pending}${n < G.pending ? ' (deck ran out)' : ''}`, pi); G.pending = 0; break; }
+      say(drawN(p, 1) ? `${p.name} draws a card` : `${p.name} has nothing left to draw`, pi);
+      phase = 'drawn';
+      render();
+      if (!p.human) await sleep(450);
+      continue;
+    }
+    if (act.type === 'pass') { G.passes++; say(`${p.name} passes`, pi); break; }
+    const c = act.card, r = await doPlay(pi, c);
+    if (G.id !== id) return;
+    if (!p.hand.length) return finish(pi);
+    await lastCard(pi);
+    if (c.kind === 'obj') {
+      const j = await jumps(pi, c);
+      if (G.id !== id || G.over) return;
+      if (j != null) { G.turn = nextIdx(j); return; }
+    }
+    if (r.skip) skip = true;
+    if (r.extra === 'encore') { phase = 'encore'; chain = null; continue; }
+    if (r.extra === 'chain' && chainRule !== 'off' && chained < 1 && p.hand.some(h => canPlay(h, p, c))) { chained++; phase = 'chain'; chain = c; if (!p.human) await sleep(400); continue; }
+    break;
+  }
+  G.turn = nextIdx(pi, skip ? 2 : 1);
+}
+
+async function jumps(pi, c) {
+  const id = G.id;
+  let last = pi, card = c;
+  for (;;) {
+    const cands = G.players.map((q, i) => i).filter(i => i !== last && G.players[i].hand.some(h => twin(h, card)));
+    const j = cands.length ? await jumpRace(cands) : null;
+    if (G.id !== id) return null;
+    if (j == null) return last === pi ? null : last;
+    const q = G.players[j], h = q.hand.find(x => twin(x, card));
+    say(`${q.name} jumps in!`, j);
+    await doPlay(j, h);
+    if (G.id !== id) return null;
+    if (!q.hand.length) { finish(j); return j; }
+    await lastCard(j);
+    last = j; card = h;
+  }
+}
+
+function jumpRace(cands) {
+  const bots = cands.filter(i => !G.players[i].human).filter(() => Math.random() < 0.7);
+  const hum = cands.find(i => G.players[i].human);
+  if (fast) return Promise.resolve(bots.length ? rnd(bots) : null);
+  if (hum == null && !bots.length) return Promise.resolve(null);
+  return new Promise(res => {
+    const ts = [];
+    const fin = v => { ts.forEach(clearTimeout); ui.jump = null; render(); res(v); };
+    bots.forEach(i => ts.push(setTimeout(() => fin(i), 800 + Math.random() * 1400)));
+    ts.push(setTimeout(() => fin(null), 2300));
+    ui.pend.push(...ts);
+    if (hum != null) { ui.jump = () => fin(hum); render(); }
+  });
+}
+
+function windowBtn(label, ms) {
+  return new Promise(res => {
+    const t = setTimeout(() => { ui.prompt = null; render(); res(false); }, ms);
+    ui.pend.push(t);
+    ui.prompt = { label, go: () => { clearTimeout(t); ui.prompt = null; render(); res(true); } };
+    render();
+  });
+}
+
+async function lastCard(pi) {
+  const p = G.players[pi], id = G.id;
+  if (p.hand.length !== 1) return;
+  if (p.human) {
+    const ok = await windowBtn('Last card!', 2500);
+    if (G.id !== id) return;
+    if (ok) say('You call last card', pi);
+    else { drawN(p, 2); say('Kiwi catches you: draw 2', pi); }
+    return;
+  }
+  if (Math.random() < 0.8) { say(`${p.name} calls last card`, pi); return; }
+  if (fast) { if (Math.random() < 0.5) drawN(p, 2); return; }
+  const caught = await windowBtn(`Catch ${p.name}!`, 2500);
+  if (G.id !== id) return;
+  if (caught) { drawN(p, 2); say(`You catch ${p.name}: they draw 2`, pi); }
+  else say(`${p.name} forgot to call, nobody noticed`, pi);
+}
+
+function botSeason(p) {
+  const n = {};
+  p.hand.forEach(c => { if (c.kind === 'obj' && !star(c)) n[c.season] = (n[c.season] || 0) + 1; });
+  const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return best || rnd(SEASONS);
+}
+
+function botAct(pi, phase, chain) {
+  const p = G.players[pi], ok = p.hand.filter(c => canPlay(c, p, chain)), play = card => ({ type: 'play', card });
+  if (phase === 'pending') return ok.length ? play(ok[0]) : { type: 'draw' };
+  if (phase === 'chain') return ok.length ? play(ok[0]) : { type: 'pass' };
+  const threat = G.players[nextIdx(pi)].hand.length <= 2;
+  const norm = ok.filter(c => c.kind === 'obj' && !star(c)), stars = ok.filter(star), pow = ok.filter(c => c.kind === 'pow');
+  const attack = pow.find(c => c.p === 'plus2' || c.p === 'skip');
+  if (threat && attack) return play(attack);
+  if (norm.length) {
+    const score = c => p.hand.filter(h => h !== c && h.member === c.member).length * 2 + p.hand.filter(h => h !== c && h.season === c.season).length;
+    return play(norm.sort((a, b) => score(b) - score(a))[0]);
+  }
+  if (stars.length) return play(stars.find(c => c.cls === 'Special' && threat) || stars[0]);
+  if (pow.length) return play(pow.find(c => c.p === 'season') || pow[0]);
+  return phase === 'main' ? { type: 'draw' } : { type: 'pass' };
+}
+
+// ---------- human ----------
+const bar = $('timebar');
+function humanAct(phase, chain) {
+  return new Promise(res => {
+    ui.phase = phase; ui.chain = chain;
+    ui.act = a => { clearTimeout(ui.timer); ui.act = null; ui.phase = null; ui.chain = null; bar.style.transition = 'none'; bar.style.width = '0'; res(a); };
+    if ($('timer').checked) {
+      const auto = phase === 'main' || phase === 'pending' ? { type: 'draw' } : { type: 'pass' };
+      ui.timer = setTimeout(() => ui.act && ui.act(auto), TURN_MS);
+      bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth;
+      bar.style.transition = `width ${TURN_MS}ms linear`; bar.style.width = '0';
+    }
+    render();
+  });
+}
+
+function pickSeason() {
+  return new Promise(res => {
+    const m = $('modal');
+    m.firstElementChild.innerHTML = `<h2>Pick the next season</h2><div class="seasons">${SEASONS.map(s => `<button data-s="${s}" style="background:${SC[s][0]};color:${SC[s][1]}">${s}</button>`).join('')}</div>`;
+    m.hidden = false;
+    m.onclick = e => { const s = e.target.closest('button')?.dataset.s; if (!s) return; m.hidden = true; m.onclick = null; res(s); };
+    m.querySelector('button').focus();
+  });
+}
+
+// ---------- render ----------
+function cardHTML(c, cls = '') {
+  if (c.kind === 'pow') return `<button class="card pow ${cls}" data-id="${c.id}" aria-label="${POW[c.p][1]}"><span class="g">${POW[c.p][0]}</span><span class="n">${POW[c.p][1]}</span></button>`;
+  const [bg, fg] = SC[c.season];
+  const badge = c.cls === 'Special' ? 'Spotlight' : c.cls === 'Premier' ? 'Encore' : '';
+  return `<button class="card obj ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="--s:${bg};--f:${fg};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
+    ${badge ? `<span class="badge">${badge}</span>` : ''}<span class="se">${c.season}</span><span class="mem">${c.member}</span>
+    <span class="no">${c.no} · ${c.cls}</span><span class="ser">#${c.serial}</span><span class="own">${c.owner === 'You' ? 'your objekt' : c.owner}</span></button>`;
+}
+const chip = s => `<span class="chip" style="background:${SC[s][0]};color:${SC[s][1]}">${s}</span>`;
+
+let lastTop = null;
+function render(played) {
+  if (fast || !G) return;
+  const me = G.players.find(p => p.human), mi = G.players.indexOf(me);
+  $('seats').innerHTML = G.players.filter(p => !p.human).map(p => {
+    const i = G.players.indexOf(p);
+    return `<div class="seat ${G.turn === i && !G.over ? 'on' : ''}"><b>${p.name}</b><span class="tag">${STYLES[p.style].name}</span>
+      <div class="backs">${'<i></i>'.repeat(Math.min(p.hand.length, 7))}<span>${p.hand.length}</span></div>
+      <small>${p.deck.length} left in deck</small>${p.hand.length === 1 ? '<span class="warn">Last card</span>' : ''}<span class="say">${p.note}</span></div>`;
+  }).join('');
+  const top = G.pile.filter(c => c.kind === 'obj').at(-1);
+  $('pile').innerHTML = cardHTML(top, played && top !== lastTop ? 'new' : '');
+  $('pile').firstElementChild.tabIndex = -1;
+  lastTop = top;
+  const t = G.target;
+  $('target').innerHTML = G.pending ? `Gift +${G.pending} pending: play a +2 or take them`
+    : t.lock === 'member' ? `Spotlight: must match <b>${t.member}</b>`
+    : t.lock === 'season' ? `Must match ${chip(t.season)}`
+    : `Match ${chip(t.season)} or <b>${t.member}</b>`;
+  $('meta').innerHTML = `<span>Order: ${G.dir === 1 ? 'clockwise' : 'counter-clockwise'}</span><span>Next: ${G.players[nextIdx(G.turn)].name}</span>`;
+  $('log').innerHTML = G.log.map(l => `<li>${l}</li>`).join('');
+  const myTurn = !!ui.act;
+  $('status').textContent = G.over ? 'Game over' : ui.jump ? 'Twin! Jump in now' : myTurn ? (ui.phase === 'chain' ? `Chain one more ${chainRule === 'any' ? `${ui.chain.season} or ${ui.chain.member}` : ui.chain.member}?` : ui.phase === 'encore' ? 'Encore: play one more' : ui.phase === 'pending' ? 'Stack a +2 or take them' : 'Your turn') : `${G.players[G.turn].name} is playing…`;
+  $('mine').textContent = `${STYLES[me.style].name} · ${me.deck.length} left in your deck`;
+  const btns = [];
+  if (ui.jump) btns.push(`<button class="btn big" data-a="jump">Jump in!</button>`);
+  if (ui.prompt) btns.push(`<button class="btn big" data-a="prompt">${ui.prompt.label}</button>`);
+  if (myTurn) {
+    if (ui.phase === 'pending') btns.push(`<button class="btn" data-a="draw">Take +${G.pending}</button>`);
+    else if (ui.phase === 'main') btns.push(me.deck.length ? `<button class="btn" data-a="draw">Draw</button>` : `<button class="btn" data-a="pass">Pass (deck empty)</button>`);
+    else btns.push(`<button class="btn alt" data-a="pass">${ui.phase === 'chain' ? 'End turn' : 'Pass'}</button>`);
+  }
+  $('actions').innerHTML = btns.join('');
+  const jumpCard = ui.jump && top;
+  $('hand').innerHTML = me.hand.map(c => cardHTML(c, jumpCard && twin(c, jumpCard) ? 'twin' : myTurn ? (canPlay(c, me, ui.chain) ? 'ok' : 'no') : 'no')).join('');
+}
+
+$('actions').onclick = e => {
+  const a = e.target.closest('button')?.dataset.a;
+  if (a === 'jump' && ui.jump) ui.jump();
+  else if (a === 'prompt' && ui.prompt) ui.prompt.go();
+  else if ((a === 'draw' || a === 'pass') && ui.act) ui.act({ type: a });
+};
+$('hand').onclick = e => {
+  const id = +e.target.closest('.card')?.dataset.id;
+  if (!id || !G) return;
+  const me = G.players.find(p => p.human), c = me.hand.find(x => x.id === id);
+  if (!c) return;
+  if (ui.jump && twin(c, G.pile.filter(x => x.kind === 'obj').at(-1))) return ui.jump();
+  if (ui.act && canPlay(c, me, ui.chain)) ui.act({ type: 'play', card: c });
+};
+
+// ---------- game flow ----------
+let state = { style: 'bias', member: 'SeoYeon', chain: 'off', timer: true, played: 0, won: 0 };
+function finish(pi, byCount) {
+  G.over = true; G.winner = pi;
+  if (fast) return;
+  const w = G.players[pi], me = w.human;
+  state.played++; if (me) state.won++;
+  save();
+  clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null });
+  const o = $('over');
+  o.firstElementChild.innerHTML = `<h2>${me ? 'You win!' : `${w.name} wins`}</h2>
+    <p>${byCount ? 'Everyone was stuck, so the fewest cards won.' : `${me ? 'You' : w.name} emptied their hand with the ${STYLES[w.style].name}.`}</p>
+    <p class="mut">${G.players.map(p => `${p.name}: ${p.hand.length} left`).join(' · ')}</p>
+    <p>You've won ${state.won} of ${state.played} this session.</p>
+    <button class="btn" id="again">Deal again</button>`;
+  o.hidden = false;
+  render();
+  $('again').onclick = start;
+  $('again').focus();
+}
+
+function start(e) {
+  e?.preventDefault?.();
+  ui.pend.forEach(clearTimeout); ui.pend = [];
+  clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null, phase: null, chain: null });
+  $('over').hidden = true; $('modal').hidden = true;
+  state.style = $('style').value; state.member = $('member').value; state.chain = chainRule = $('chainrule').value; state.timer = $('timer').checked; save();
+  const others = Object.keys(STYLES).filter(s => s !== state.style);
+  const players = [mkPlayer('You', true, state.style, state.member), ...shuffle(others).map((s, i) => mkPlayer(BOTS[i], false, s))];
+  newGame(players);
+  render();
+  loop(G.id);
+}
+
+// ---------- simulation ----------
+$('run').onclick = () => {
+  const btn = $('run'), total = 1000, wins = { bias: 0, mixed: 0, season: 0, whale: 0 };
+  let done = 0, turns = 0, stalls = 0;
+  btn.disabled = true;
+  const simRule = $('chainrule').value;
+  const ruleName = $('chainrule').selectedOptions[0].text;
+  const batch = async () => {
+    const keep = G, liveRule = chainRule; fast = true; chainRule = simRule;
+    for (let k = 0; k < 100; k++) {
+      const players = shuffle(Object.keys(STYLES)).map((s, i) => mkPlayer('Bot' + i, false, s));
+      newGame(players);
+      await loop(G.id);
+      wins[G.players[G.winner].style]++; turns += G.turns; if (G.turns > 400) stalls++;
+      done++;
+    }
+    fast = false; G = keep; chainRule = liveRule;
+    $('simnote').textContent = `${done} games · chain rule: ${ruleName} · average ${Math.round(turns / done)} turns`;
+    $('bars').innerHTML = Object.keys(STYLES).map(s => { const pc = wins[s] / done * 100; return `<div class="row"><span>${STYLES[s].name}</span><div class="track"><i style="width:${pc}%"></i><b></b></div><span>${pc.toFixed(1)}%</span></div>`; }).join('');
+    if (done < total) setTimeout(batch, 0); else btn.disabled = false;
+  };
+  setTimeout(batch, 0);
+};
+
+// ---------- boot ----------
+$('member').innerHTML = MEMBERS.map(m => `<option>${m}</option>`).join('');
+$('style').onchange = () => { $('member').closest('label').hidden = $('style').value !== 'bias'; };
+$('setup').onsubmit = start;
+function save() { window.claude?.hot?.snapshot?.(() => state); }
+function boot(d) {
+  Object.assign(state, d || {});
+  $('style').value = state.style; $('member').value = state.member; $('chainrule').value = state.chain; $('timer').checked = state.timer;
+  $('style').onchange();
+  start();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
