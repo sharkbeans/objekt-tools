@@ -2,166 +2,185 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Objekt Pile prototype</title>
-<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game in a card-table arena, played with real tripleS objekt cards against three bots. Match the top card by season or tripleS unit, play same-member cards together, jump in with a twin card, and use Skip, Reverse, Draw 2 and Season change. Special cards gift a card to another player and Premier cards swap whole hands. A shedding game in the family of Crazy Eights, with a balance check that simulates bot games.">
+<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game on a dark card table, played with real tripleS objekt cards against three bots. Match the top card by season or tripleS unit, play same-member cards together, jump in with another card of the same member, and use Reverse, Draw 2 and Season change. Special cards gift a card and wild Premier cards swap whole hands, with cards flying between hands and the pile. A shedding game in the family of Crazy Eights and Uno, with a balance lab that simulates bot games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#22081c;--band:#320c29;--felt:#a3143e;--felt2:#560920;--rim:#14040f;--ink:#fff4f8;--mut:#ecc6d9;--acc:#ff6a3d;--gold:#ffcf5a;--line:#ffffff2e;--ring:#ffcf5a;--pw:clamp(104px,13vw,132px);--hw:clamp(80px,10vw,100px)}
+:root{color-scheme:dark;--bg:#0c0d11;--s1:#15161c;--s2:#1d1f27;--s3:#272a35;--line:#ffffff14;--ink:#eef0f5;--mut:#9599a6;--acc:#ff6f91;--acc2:#ffb3c4;--gold:#ffd36b;--cyan:#7fe7ff;
+  --ease:cubic-bezier(.22,1,.36,1);--fast:160ms;--pw:clamp(108px,13vw,140px);--hw:clamp(84px,10.5vw,108px)}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(24px,3vw,40px);padding-inline:max(4vw,16px)}
-.wrap{max-width:1000px;margin:0 auto}
-h1{font-size:clamp(24px,3.4vw,34px);line-height:1.05;margin:0;font-weight:800}
-h2{font-size:clamp(24px,4vw,32px);line-height:1.1;margin:0 0 8px}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
 p{margin:6px 0}
 small,.mut{color:var(--mut)}
-button{font:inherit;color:inherit}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-header{background:var(--band);padding:8px max(4vw,16px)}
-header .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between}
-.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.ctl{display:flex;gap:6px 14px;align-items:center}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:3px}
+h1{font-size:22px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.1;margin:0 0 8px;font-weight:700}
+
+.top{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;justify-content:space-between;padding:10px max(3vw,16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:28px;height:36px;border-radius:6px;background:linear-gradient(160deg,var(--acc),#a33b6a);box-shadow:4px 3px 0 -1px var(--s3)}
+.brand small{font-size:14px}
+.ctl{display:flex;gap:6px 12px;align-items:center}
 .chk{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mut);font-size:15px;cursor:pointer}
-.chk input{width:20px;height:20px;accent-color:var(--acc)}
-.btn{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--acc);color:#22081c;font-weight:700;cursor:pointer}
-.btn.alt{background:#0006;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
-.btn:disabled{opacity:.4;cursor:default}
-.big{font-size:20px;min-height:54px;padding:0 28px;background:var(--gold)}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--acc);color:#1a0710;font-weight:700;cursor:pointer;transition:transform var(--fast) var(--ease),background-color var(--fast)}
+.btn:hover{background:var(--acc2)}
+.btn:active{transform:scale(.97)}
+.btn.alt{background:var(--s2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.alt:hover{background:var(--s3)}
+.btn:disabled{opacity:.35;cursor:default;transform:none}
+.big{font-size:18px;min-height:52px;padding:0 26px;background:var(--gold);color:#241a00}
+.big:hover{background:#ffe29b}
 
-#arena{position:relative;padding:16px max(3vw,10px) 0;background:radial-gradient(ellipse at 50% 30%,#3d0d31,var(--bg) 70%)}
-.table{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr) minmax(0,1fr);grid-template-areas:"s1 s2 s3" "s1 c s3";gap:8px 14px;align-items:center;padding:clamp(16px,3vw,32px);border-radius:48% / 40%;background:radial-gradient(ellipse at 50% 45%,var(--felt) 0%,var(--felt2) 80%);border:clamp(8px,1.3vw,14px) solid var(--rim);box-shadow:inset 0 0 0 2px #ffffff26,inset 0 -30px 60px #0006,0 24px 50px #000a}
-#seat1{grid-area:s1}#seat2{grid-area:s2}#seat3{grid-area:s3}
-.seat{display:grid;justify-items:center;gap:4px;text-align:center}
-.who{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 3px;border-radius:999px;background:#0007;border:2px solid transparent;transition:box-shadow .2s}
-.who.on{border-color:var(--gold);box-shadow:0 0 20px #ffcf5aaa}
-.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#22081c}
-.fan{display:flex;height:48px;align-items:center;padding-left:16px}
-.mini{width:30px;height:44px;margin-left:-18px;border-radius:5px;border:2px solid #fff;background:radial-gradient(circle,var(--gold) 0 22%,transparent 23%),repeating-linear-gradient(45deg,#4b1440 0 5px,#2b0b23 5px 10px);transform:rotate(var(--r));box-shadow:0 2px 4px #0006}
-.cnt{font-size:13px;color:var(--mut)}
-.warn{font-size:13px;font-weight:700;color:#22081c;background:var(--gold);border-radius:6px;padding:0 6px}
-.say{font-size:13px;background:#fff;color:#22081c;border-radius:10px;padding:2px 9px;line-height:1.35;max-width:18ch}
-.center{grid-area:c;display:grid;justify-items:center;gap:8px}
-#ring{position:relative;display:flex;gap:clamp(16px,3vw,30px);align-items:center;padding:clamp(18px,2.6vw,28px) clamp(26px,4vw,46px)}
-#ring::before{content:'';position:absolute;inset:0;border-radius:50%;border:4px dashed var(--ring);opacity:.9;box-shadow:0 0 28px color-mix(in srgb,var(--ring),transparent 55%)}
-#ring i{position:absolute;left:50%;color:var(--ring);font-size:22px;line-height:1;font-style:normal;transform:translate(-50%,-50%)}
-#ring i:first-child{top:0}#ring i:nth-child(2){top:100%;transform:translate(-50%,-50%) scaleX(-1)}
-#ring.ccw i:first-child{transform:translate(-50%,-50%) scaleX(-1)}#ring.ccw i:nth-child(2){transform:translate(-50%,-50%)}
-@media (prefers-reduced-motion:no-preference){.big{animation:pulse .5s ease-in-out infinite alternate}#pile .card.new{animation:pop .3s ease-out}#flash>div{animation:zoom .9s ease-out}}
-@keyframes pulse{to{transform:scale(1.06)}}
-@keyframes pop{from{transform:scale(1.3) rotate(-8deg);opacity:.3}}
-@keyframes zoom{from{transform:scale(.4) rotate(-10deg);opacity:0}30%{transform:scale(1.08);opacity:1}}
-.stack{position:relative;display:grid;justify-items:center;gap:6px;border:0;background:none;padding:0;cursor:default}
+#arena{display:flex;flex-direction:column;min-height:min(calc(100dvh - 65px),860px);max-width:980px;margin:0 auto;padding:12px max(2vw,12px) 0}
+#opps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.seat{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:10px 12px;border-radius:16px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .25s var(--ease),background-color .25s}
+.seat.on{background:var(--s2);box-shadow:inset 0 0 0 2px var(--acc)}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#111;grid-row:span 2}
+.seat b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cnt{justify-self:end;grid-row:span 2;display:grid;justify-items:center;line-height:1}
+.cnt strong{font-size:24px;font-weight:800}
+.cnt span{font-size:12px;color:var(--mut)}
+.say{grid-column:2;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.on .say{color:var(--ink)}
+.dots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--acc)}
+.nx{position:absolute;top:-9px;right:10px;font-size:12px;font-weight:600;background:var(--s3);color:var(--ink);border-radius:6px;padding:1px 7px}
+@media (prefers-reduced-motion:no-preference){.dots i{animation:blink 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}}
+@keyframes blink{50%{opacity:.25}}
+.tag{position:absolute;top:-9px;right:10px;font-size:12px;font-weight:700;background:var(--gold);color:#241a00;border-radius:6px;padding:1px 7px}
+.dir{grid-column:1/-1;display:flex;justify-content:center;gap:6px;font-size:13px;color:var(--mut)}
+
+#table{flex:1;display:grid;place-content:center;justify-items:center;gap:12px;padding:18px 0 10px;min-height:300px;background:radial-gradient(60% 55% at 50% 45%,#1a1b23,transparent 75%)}
+#center{display:flex;gap:clamp(22px,5vw,56px);align-items:center}
+.stack{display:grid;justify-items:center;gap:8px;border:0;background:none;padding:0;cursor:default}
 .stack.go{cursor:pointer}
-.stack.go .back{box-shadow:3px 3px 0 -1px #fff,3px 3px 0 1px #0005,6px 6px 0 -1px #fff,0 0 0 4px var(--gold)}
-.back{--w:calc(var(--pw)*.8);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.08);border:3px solid #fff;background:radial-gradient(circle,var(--gold) 0 21%,transparent 22%),repeating-linear-gradient(45deg,#4b1440 0 8px,#2b0b23 8px 16px);display:grid;place-items:center;box-shadow:3px 3px 0 -1px #fff,3px 3px 0 1px #0005,6px 6px 0 -1px #fff,6px 6px 0 1px #0005}
-.back b{font-weight:800;color:#22081c;font-size:calc(var(--w)*.15)}
-.stack span{font-size:14px;font-weight:500}
+.back{--w:calc(var(--pw)*.86);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.075);background:linear-gradient(150deg,#2a2c38,#191a21);box-shadow:inset 0 0 0 1px #ffffff1f,3px 3px 0 -1px var(--s3),6px 6px 0 -2px #20222b,0 14px 30px #0009;display:grid;place-items:center;transition:transform var(--fast) var(--ease),box-shadow .2s}
+.back b{width:42%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:calc(var(--w)*.13);color:#1a0710;background:var(--acc)}
+.stack.go .back{box-shadow:inset 0 0 0 2px var(--acc),3px 3px 0 -1px var(--s3),6px 6px 0 -2px #20222b,0 14px 30px #0009}
+.stack.go:hover .back{transform:translateY(-4px)}
+.stack.go:active .back{transform:scale(.97)}
+.stack span{font-size:14px;color:var(--mut)}
 #pile{position:relative;width:var(--pw);aspect-ratio:55/85}
-#pile .card{--w:var(--pw);position:absolute;inset:0;transform:rotate(var(--r));cursor:default;box-shadow:0 6px 14px #0007}
-#target{font-size:clamp(16px,2vw,19px);font-weight:500;text-align:center}
-.chip{display:inline-block;padding:0 8px;border-radius:6px;font-weight:700}
-#log{list-style:none;margin:0;padding:0;font-size:14px;color:var(--mut);text-align:center}
-#log li:first-child{color:var(--ink)}
-#log li:nth-child(n+3){display:none}
+#pile .card{--w:var(--pw);position:absolute;inset:0;transform:rotate(var(--r));cursor:default;box-shadow:0 14px 30px #000a}
+#target{font-size:clamp(16px,2vw,18px);font-weight:500;text-align:center;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+.chip{display:inline-block;padding:1px 9px;border-radius:7px;font-weight:700}
+#log{min-height:24px;font-size:15px;color:var(--mut);text-align:center}
+#log b{color:var(--ink);font-weight:600}
 
-#dock{max-width:1000px;margin:0 auto;padding:12px 4px 18px}
-#you{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+#dock{position:sticky;bottom:0;z-index:5;background:linear-gradient(transparent,var(--bg) 18px);padding:14px 0 calc(10px + env(safe-area-inset-bottom,0px))}
+#you{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between}
 #status{font-weight:700;font-size:18px}
-#bar{height:6px;background:#ffffff1a;border-radius:3px;overflow:hidden;margin:8px 0}
-#bar i{display:block;height:100%;width:0;background:var(--acc)}
-#actions{display:flex;flex-wrap:wrap;gap:10px;min-height:54px;align-items:center}
-#hand{display:flex;justify-content:safe center;padding:22px 10px 8px;overflow-x:auto}
-#hand .card{--w:var(--hw);flex:none;margin-left:calc(var(--w)*-.2);transform:translateY(var(--y,0)) rotate(var(--r));transform-origin:50% 130%}
+#bar{height:4px;background:var(--s2);border-radius:2px;overflow:hidden;margin:8px 0 10px}
+#bar i{display:block;height:100%;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+#actions{display:flex;flex-wrap:wrap;gap:10px;min-height:52px;align-items:center}
+#hand{display:flex;justify-content:safe center;padding:26px 10px 6px;overflow-x:auto;scrollbar-width:none}
+#hand::-webkit-scrollbar{display:none}
+#hand .card{--w:var(--hw);flex:none;margin-left:calc(var(--w)*-.18);transform:translateY(var(--y,0)) rotate(var(--r));transform-origin:50% 120%;transition:transform .22s var(--ease),filter .2s,box-shadow .2s}
 #hand .card:first-child{margin-left:0}
-#hand .card.ok{--y:-12px;border-color:var(--gold);outline:2px solid var(--gold)}
-#hand .card.no{filter:brightness(.55)}
-#hand .card.sel{--y:-24px;outline:3px solid var(--acc);z-index:2}
-#hand .card.twin{--y:-20px;outline:3px solid #9ff;z-index:2}
-#hand .card:not(.no):hover{--y:-20px;z-index:3}
-#hand .card.sel::after{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#22081c;font-weight:800;font-size:14px;display:grid;place-items:center}
-#hand .n1::after{content:'1'}#hand .n2::after{content:'2'}#hand .n3::after{content:'3'}#hand .n4::after{content:'4'}#hand .n5::after{content:'5'}#hand .n6::after{content:'6'}#hand .n7::after{content:'7'}
+#hand .card.ok{--y:-10px;box-shadow:0 0 0 2px var(--acc),0 10px 22px #0008}
+#hand .card.no{filter:brightness(.45) saturate(.7)}
+#hand .card.sel{--y:-26px;box-shadow:0 0 0 3px var(--gold),0 14px 26px #000a;z-index:2}
+#hand .card.twin{--y:-22px;box-shadow:0 0 0 3px var(--cyan),0 14px 26px #000a;z-index:2}
+#hand .card.ok:hover,#hand .card.twin:hover{--y:-22px;z-index:3}
+#hand .card.sel::after{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:var(--gold);color:#241a00;font-weight:800;font-size:14px;display:grid;place-items:center}
+#hand .n1::after{content:'1'}#hand .n2::after{content:'2'}#hand .n3::after{content:'3'}#hand .n4::after{content:'4'}#hand .n5::after{content:'5'}#hand .n6::after{content:'6'}#hand .n7::after{content:'7'}#hand .n8::after{content:'8'}
 
-.card{--w:var(--hw);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.08);border:2px solid #ffffff55;display:flex;flex-direction:column;text-align:left;position:relative;overflow:hidden;cursor:pointer;font-size:calc(var(--w)*.11);line-height:1.15;transition:transform .12s,filter .12s;padding:0}
-.obj{background-color:#2b0b23;background-size:800% 800%;justify-content:space-between;box-shadow:inset calc(var(--w)*.05) 0 0 var(--m)}
-.obj .tags{display:flex;justify-content:space-between;margin:calc(var(--w)*.05)}
-.obj .se{padding:0 calc(var(--w)*.04);border-radius:4px;font-weight:700;font-size:calc(var(--w)*.1)}
-.obj .lab{background:#120510d9;color:#fff;padding:calc(var(--w)*.03) calc(var(--w)*.05);display:grid;line-height:1.2}
-.obj .lab b{font-size:calc(var(--w)*.13);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.obj .lab small{color:#f3cde0;font-size:calc(var(--w)*.09);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.obj.premier{border:3px solid var(--gold);box-shadow:inset calc(var(--w)*.05) 0 0 var(--m),0 0 14px var(--gold)}
-.obj.special{border:3px solid #9ff;box-shadow:inset calc(var(--w)*.05) 0 0 var(--m),0 0 14px #9ff}
-.badge{position:absolute;right:calc(var(--w)*.05);bottom:calc(var(--w)*.42);background:#22081c;color:var(--gold);border-radius:4px;padding:0 4px;font-weight:700;font-size:calc(var(--w)*.1)}
-.pow{background:radial-gradient(circle at 50% 42%,#3a0f30,#14040f);color:var(--ink);border:3px solid var(--acc);align-items:center;justify-content:center;gap:4px;text-align:center}
-.pow .g{font-size:calc(var(--w)*.38);font-weight:800;color:var(--acc);line-height:1}
+.card{--w:var(--hw);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.075);border:0;display:flex;flex-direction:column;text-align:left;position:relative;overflow:hidden;cursor:pointer;font-size:calc(var(--w)*.11);line-height:1.15;padding:0;box-shadow:0 8px 18px #0008}
+.obj{background-color:var(--s2);background-size:800% 800%;justify-content:space-between}
+.obj::before{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff26;pointer-events:none}
+.obj .tags{display:flex;justify-content:space-between;gap:4px;margin:calc(var(--w)*.05)}
+.obj .se{padding:0 calc(var(--w)*.045);border-radius:calc(var(--w)*.035);font-weight:700;font-size:calc(var(--w)*.095);box-shadow:0 1px 3px #0006}
+.obj .lab{background:linear-gradient(transparent,#0b0b10f0 30%);color:#fff;padding:calc(var(--w)*.12) calc(var(--w)*.06) calc(var(--w)*.05);display:grid;line-height:1.2}
+.obj .lab b{font-size:calc(var(--w)*.135);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.obj .lab small{color:#c8cbd6;font-size:calc(var(--w)*.088);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj .lab i{position:absolute;left:0;bottom:0;width:calc(var(--w)*.04);height:38%;background:var(--m);font-style:normal}
+.obj.premier::before{box-shadow:inset 0 0 0 3px var(--gold),inset 0 0 18px #ffd36b88}
+.obj.special::before{box-shadow:inset 0 0 0 3px var(--cyan),inset 0 0 18px #7fe7ff77}
+.badge{position:absolute;right:calc(var(--w)*.05);bottom:calc(var(--w)*.47);background:#0b0b10e0;color:var(--gold);border-radius:5px;padding:0 5px;font-weight:700;font-size:calc(var(--w)*.095)}
+.special .badge{color:var(--cyan)}
+.pow{background:linear-gradient(160deg,#262834,#15161c);color:var(--ink);align-items:center;justify-content:center;gap:6px;text-align:center;box-shadow:inset 0 0 0 1px #ffffff1f,0 8px 18px #0008}
+.pow .g{font-size:calc(var(--w)*.36);font-weight:800;color:var(--acc);line-height:1}
+.pow span:last-child{font-size:calc(var(--w)*.11);color:var(--mut);font-weight:600}
 
 #over,#modal,#flash{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:16px;z-index:10}
-#over,#modal{background:#22081ce8}
-#flash{pointer-events:none;background:#22081c99}
+#over,#modal{background:#08090cd9}
+#flash{pointer-events:none;background:#08090c99}
 #over[hidden],#modal[hidden],#flash[hidden]{display:none}
-#over>div,#modal>div{display:grid;gap:12px;justify-items:center;max-width:440px}
-#flash>div{display:grid;gap:10px;justify-items:center}
+#over>div,#modal>div{display:grid;gap:12px;justify-items:center;max-width:440px;width:100%;background:var(--s1);border-radius:22px;padding:26px 22px;box-shadow:inset 0 0 0 1px var(--line),0 30px 80px #000c}
+#flash>div{display:grid;gap:14px;justify-items:center}
 #flash .card{--w:min(46vw,220px);cursor:default}
-#flash strong{font-size:clamp(30px,6vw,48px);font-weight:800;color:var(--gold);text-shadow:0 3px 0 #22081c}
+#flash strong{font-size:clamp(30px,6vw,46px);font-weight:800}
 .picks{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-.picks button{min-height:52px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:#ffffff12;cursor:pointer;font-weight:700}
-.picks .s{border:0;color:#1b0b16}
+.picks button{min-height:52px;padding:0 18px;border-radius:14px;border:0;background:var(--s2);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;font-weight:700;transition:transform var(--fast) var(--ease),background-color var(--fast)}
+.picks button:hover{background:var(--s3)}
+.picks button:active{transform:scale(.97)}
+.picks .s{color:#111}
 
-#sim{background:var(--band)}
+#more{max-width:980px;margin:0 auto;padding:28px max(2vw,12px) 48px;display:grid;gap:12px}
+details{background:var(--s1);border-radius:18px;box-shadow:inset 0 0 0 1px var(--line)}
+summary{cursor:pointer;list-style:none;padding:16px 20px;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';font-size:22px;color:var(--mut);transition:transform .25s var(--ease)}
+details[open] summary::after{transform:rotate(45deg)}
+.inner{padding:0 20px 20px}
+.inner ul{padding-left:20px;margin:6px 0 14px;display:grid;gap:6px;max-width:72ch}
+.inner h3{margin:14px 0 4px;font-size:16px}
 .row{display:grid;grid-template-columns:12em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:6px 0}
-.track{background:#ffffff14;border-radius:6px;height:28px;position:relative}
-.track i{display:block;height:100%;border-radius:6px;background:var(--acc)}
+.track{background:var(--s2);border-radius:8px;height:26px;position:relative;overflow:hidden}
+.track i{display:block;height:100%;border-radius:8px;background:var(--acc);transform-origin:left}
 .track b{position:absolute;top:0;bottom:0;left:25%;border-left:2px dashed var(--gold)}
 .row span:last-child{font-weight:700;text-align:right}
-#rules ul{padding-left:20px;margin:8px 0;display:grid;gap:6px;max-width:70ch}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
 
 @media(max-width:600px){
-  :root{--pw:86px;--hw:76px}
-  .brand small{display:none}
-  #arena{padding:8px 8px 0}
-  .table{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"s1 s2 s3" "c c c";border-radius:36px;padding:10px 8px 12px;gap:6px}
-  .who{padding:2px 8px 2px 2px;gap:5px}.av{width:24px;height:24px;font-size:13px}.who b{font-size:14px}
-  .fan{height:32px;padding-left:12px}.mini{width:20px;height:30px;margin-left:-13px;border-width:1.5px}
-  .say{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .dk{display:none}
-  #ring{padding:12px 26px}
-  #log li:nth-child(n+2){display:none}
-  #dock{position:sticky;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:6px 10px 8px}
+  :root{--pw:92px;--hw:78px}
+  h1{font-size:19px}.brand small{display:none}.logo{width:22px;height:28px}
+  .top{padding:6px 12px}
+  #arena{min-height:calc(100dvh - 57px);}
+  .dots{display:none}
+  #arena{padding:8px 10px 0}
+  #opps{gap:6px}
+  .seat{grid-template-columns:auto minmax(0,1fr);padding:7px 8px;gap:0 6px;border-radius:12px}
+  .av{width:26px;height:26px;font-size:13px;grid-row:auto}
+  .cnt{grid-row:auto;grid-column:1/-1;justify-self:start;display:flex;gap:4px;align-items:baseline}
+  .cnt strong{font-size:17px}
+  .say{grid-column:1/-1;font-size:12px}
+  #table{padding:10px 0 6px;min-height:230px;gap:8px}
   #status{font-size:16px}
-  #actions{min-height:48px}.big{min-height:48px;font-size:18px}
-  #hand{justify-content:flex-start;padding-top:18px}
+  #actions{min-height:48px}.big{min-height:48px;font-size:17px}
+  #hand{justify-content:flex-start;padding-top:22px}
   .row{grid-template-columns:8.5em minmax(0,1fr) 3.5em}
 }
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div class="brand"><h1>Objekt Pile</h1><small>Prototype · you vs 3 bots</small></div>
-    <form class="ctl" id="setup">
-      <label class="chk"><input type="checkbox" id="timer" checked> Turn timer</label>
-      <button class="btn" id="deal" type="submit">New game</button>
-    </form>
-  </div>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"></span><h1>Objekt Pile</h1><small>you vs 3 bots</small></div>
+  <form class="ctl" id="setup">
+    <label class="chk"><input type="checkbox" id="timer" checked> Turn timer</label>
+    <button class="btn" id="deal" type="submit">New game</button>
+  </form>
 </header>
 
 <main id="arena" aria-label="Game table">
-  <div class="table">
+  <div id="opps">
     <div class="seat" id="seat1"></div>
     <div class="seat" id="seat2"></div>
     <div class="seat" id="seat3"></div>
-    <div class="center">
-      <div id="ring"><i aria-hidden="true">➜</i><i aria-hidden="true">➜</i>
-        <button class="stack" id="drawpile" aria-label="Your draw pile"><div class="back"><b>OP</b></div><span id="deckn"></span></button>
-        <div id="pile"></div>
-      </div>
-      <div id="target"></div>
-      <ol id="log"></ol>
+  </div>
+  <div id="table">
+    <div id="center">
+      <button class="stack" id="drawpile" aria-label="Your draw pile"><div class="back"><b>OP</b></div><span id="deckn"></span></button>
+      <div id="pile"></div>
     </div>
+    <div id="target"></div>
+    <div id="log" aria-live="polite"></div>
   </div>
   <div id="dock">
     <div id="you"><span id="status"></span><small id="mine"></small></div>
@@ -174,39 +193,36 @@ header .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify
   <div id="flash" hidden><div></div></div>
 </main>
 
-<section id="sim" class="band">
-  <div class="wrap">
-    <h2>Balance check: do star cards decide games?</h2>
-    <p class="mut">Runs bot-only games with random decks and compares win rates by the star cards a deck was dealt. With 4 players, 25% is an average win rate (dashed line).</p>
-    <p><button class="btn" id="run">Simulate 1,000 games</button> <small id="simnote"></small></p>
-    <div id="bars"></div>
-  </div>
-</section>
-
-<section id="rules" class="band">
-  <div class="wrap cols">
-    <div>
-      <h2>How to play</h2>
+<section id="more">
+  <details id="rules">
+    <summary>How to play</summary>
+    <div class="inner">
       <ul>
-        <li>Everyone is dealt a random deck of 10 objekts plus the same 4 power cards. You start with 5 and draw from your own deck (tap it, or press Draw).</li>
-        <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or by unit, tagged on each card: AAA, KRE, LOVElution, EVOLution, NXT or Glow. Each member has one unit; AAA and KRE members count only as AAA or KRE. Atom01 and Atom02 both count as Atom.</li>
-        <li>Play together: tap a card, then your other cards of the same member, from any season or class, and press Play. One must match the pile; the last one you tap ends on top.</li>
-        <li>Jump in: when someone plays an objekt and you hold the same member and season name, hit Jump in to play it out of turn.</li>
-        <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget.</li>
-        <li>Your last card must be a normal objekt, never a power or star card. If that's all you have left, draw.</li>
+        <li>Everyone gets a random deck of 14 objekts from 6 members, plus Reverse, Draw 2 and Season change. You start with 6 cards and draw from your own deck: tap it or press Draw.</li>
+        <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or by the unit tag on each card: AAA, KRE, LOVElution, EVOLution, NXT or Glow. Atom01 and Atom02 both count as Atom.</li>
+        <li>If you draw and still can't play, you draw one more card automatically.</li>
+        <li>Play together: tap a card, then your other cards of the same member (any season or class), and press Play. One must match the pile; the last one you tap ends on top.</li>
+        <li>Jump in: when someone plays an objekt and you hold another card of the same member, hit Jump in to play it out of turn.</li>
+        <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget. Your last card must be a normal objekt.</li>
       </ul>
-    </div>
-    <div>
-      <h2>Star and power cards</h2>
+      <h3>Star and power cards</h3>
       <ul>
-        <li>Special (Gift): play on anything, then give one card from your hand to any player.</li>
-        <li>Premier (Hand swap): play on anything, then swap your whole hand with any player, or keep yours.</li>
-        <li>In a group, only the top card's power happens. Max 2 star cards per deck; Special is about 1 card in 12, Premier 1 in 25, and every game deals at least one Premier to someone.</li>
-        <li>Skip, Reverse, Draw 2 and Season change can be played any time on your turn and leave the top objekt as it is. Answer a +2 with your own to stack it.</li>
+        <li>Special (Gift): matches like a normal objekt, then you give one card from your hand to any player.</li>
+        <li>Premier (Hand swap): wild, play it on anything, then swap your whole hand with any player or keep yours.</li>
+        <li>Max 2 star cards per deck. Special is about 1 objekt in 12, Premier 1 in 25, and every game deals at least one Premier to someone. In a group, only the top card's power happens.</li>
+        <li>Reverse, Draw 2 and Season change can be played any time on your turn. Answer a +2 with your own to stack it.</li>
       </ul>
-      <p class="mut">Real tripleS objekt images (MODHAUS) via objekt.top, dealt at random. Serials and owners are made up; real inventories come later. Classes in play: First, Special and Premier.</p>
+      <p class="mut">Real tripleS objekt images (MODHAUS) via objekt.top, dealt at random. Serials and owners are made up; real inventories come later.</p>
     </div>
-  </div>
+  </details>
+  <details id="sim">
+    <summary>Balance lab</summary>
+    <div class="inner">
+      <p class="mut">Runs bot-only games and compares win rates by the star cards a deck was dealt. With 4 players, 25% is an average win rate (dashed line).</p>
+      <p><button class="btn" id="run">Simulate 1,000 games</button> <small id="simnote"></small></p>
+      <div id="bars"></div>
+    </div>
+  </details>
 </section>
 
 <script>
@@ -236,7 +252,7 @@ const UNITS = {
 };
 const unitOf = m => Object.keys(UNITS).find(u => UNITS[u].m.includes(m));
 const shareUnit = (a, b) => unitOf(a) === unitOf(b);
-const POW = { skip: ['⊘', 'Skip'], rev: ['⇄', 'Reverse'], plus2: ['+2', 'Draw 2'], season: ['◐', 'Season change'] };
+const POW = { rev: ['⇄', 'Reverse'], plus2: ['+2', 'Draw 2'], season: ['◐', 'Season change'] };
 const BOTS = ['Kiwi', 'Moss', 'Pebble'];
 const AV = ['#ff6a3d', '#5ec8ff', '#ffcf5a', '#9be36d'];
 const TURN_MS = 12000;
@@ -245,12 +261,13 @@ let uid = 0;
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const star = c => c.kind === 'obj' && (c.cls === 'Special' || c.cls === 'Premier');
-const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member && h.fam === c.fam;
+const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member;
 const partner = (h, c) => h !== c && h.kind === 'obj' && h.member === c.member;
 const tilt = c => ((c.id * 37) % 17) - 8;
 
-function obj(cls, owner) {
-  const [member, season, , no, sheet, slot] = rnd(BY_CLASS[cls]);
+function obj(cls, owner, mem) {
+  const src = mem ? BY_CLASS[cls].filter(e => mem.includes(e[0])) : [];
+  const [member, season, , no, sheet, slot] = rnd(src.length ? src : BY_CLASS[cls]);
   return { id: ++uid, kind: 'obj', member, season, fam: fam(season), cls, no, sheet, slot, owner,
     serial: String(1 + Math.floor(Math.random() * (cls === 'Premier' ? 800 : 30000))).padStart(5, '0') };
 }
@@ -261,9 +278,10 @@ function rollClass(stars) {
 }
 function mkPlayer(name, human) {
   const objs = [];
-  for (let i = 0; i < 10; i++) objs.push(obj(rollClass(objs.filter(star).length), name));
+  const mem = shuffle(Object.keys(MC)).slice(0, 6); // each deck draws from 6 members, so same-member pairs show up
+  for (let i = 0; i < 14; i++) objs.push(obj(rollClass(objs.filter(star).length), name, mem));
   const deck = shuffle([...objs, ...Object.keys(POW).map(p => ({ id: ++uid, kind: 'pow', p, owner: name }))]);
-  return { name, human, stars: objs.filter(star).length, premier: objs.some(c => c.cls === 'Premier'), deck, hand: deck.splice(0, 5), note: '' };
+  return { name, human, stars: objs.filter(star).length, premier: objs.some(c => c.cls === 'Premier'), deck, hand: deck.splice(0, 6), note: '' };
 }
 // Every game has at least one Premier somewhere: if nobody rolled one, a random player
 // (with room under the 2-star cap) has one of their First objekts upgraded.
@@ -303,7 +321,7 @@ function newGame(players) {
 function canPlay(c, p) {
   if (p.hand.length === 1 && (c.kind === 'pow' || star(c))) return false;
   if (G.pending) return c.kind === 'pow' && c.p === 'plus2';
-  if (c.kind === 'pow' || star(c)) return true;
+  if (c.kind === 'pow' || c.cls === 'Premier') return true; // Special matches like a normal objekt
   const t = G.target;
   if (t.lock === 'season') return c.fam === t.season;
   return c.fam === t.season || (t.member != null && shareUnit(c.member, t.member));
@@ -320,6 +338,7 @@ function orderGroup(sel, p) {
 
 async function doPlay(pi, c) {
   const p = G.players[pi];
+  if (!fast) FROM.set(c.id, originOf(pi, c));
   p.hand.splice(p.hand.indexOf(c), 1);
   G.pile.push(c);
   G.passes = 0;
@@ -365,6 +384,7 @@ async function turn() {
       if (phase === 'pending') { const n = drawN(p, G.pending); say(`${p.name} takes +${G.pending}${n < G.pending ? ' (deck ran out)' : ''}`, pi); G.pending = 0; break; }
       say(drawN(p, 1) ? `${p.name} draws a card` : `${p.name} has nothing left to draw`, pi);
       phase = 'drawn';
+      if (!p.hand.some(c => canPlay(c, p)) && drawN(p, 1)) say(`${p.name} draws another card`, pi);
       render();
       if (!p.human) await sleep(450);
       continue;
@@ -401,8 +421,9 @@ const leader = pi => others(pi).sort((a, b) => G.players[a].hand.length - G.play
 async function flash(c, text) {
   if (fast) return;
   const f = $('flash');
-  f.firstElementChild.innerHTML = cardHTML(c, '') + `<strong>${text}</strong>`;
+  f.firstElementChild.innerHTML = cardHTML(c, '') + `<strong style="color:${c.cls === 'Premier' ? 'var(--gold)' : 'var(--cyan)'}">${text}</strong>`;
   f.hidden = false;
+  anim(f.firstElementChild, [{ transform: 'scale(.8)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: .6 }, { transform: 'scale(1)' }], { duration: 420, easing: EASE });
   await sleep(1000);
   f.hidden = true;
 }
@@ -422,6 +443,7 @@ async function gift(pi, c) {
     to = leader(pi);
   }
   if (G.id !== id) return;
+  if (!fast) { const fr = originOf(pi, card); G.players[to].human ? FROM.set(card.id, avatarRect(pi)) : ghost(card, fr, avatarRect(to)); }
   p.hand.splice(p.hand.indexOf(card), 1);
   G.players[to].hand.push(card);
   G.gifts++;
@@ -440,6 +462,7 @@ async function swap(pi, c) {
   if (to == null) { say(`${p.name} keeps their hand`, pi); return; }
   const q = G.players[to];
   [p.hand, q.hand] = [q.hand, p.hand];
+  if (!fast) { if (p.human) p.hand.forEach(x => FROM.set(x.id, avatarRect(to))); if (q.human) q.hand.forEach(x => FROM.set(x.id, avatarRect(pi))); }
   G.swaps++;
   say(`${p.name} swaps hands with ${q.name}!`, pi);
   render();
@@ -537,12 +560,12 @@ const bar = $('timebar');
 function humanAct(phase) {
   return new Promise(res => {
     ui.phase = phase;
-    ui.act = a => { clearTimeout(ui.timer); ui.act = null; ui.phase = null; ui.sel = null; bar.style.transition = 'none'; bar.style.width = '0'; res(a); };
+    ui.act = a => { clearTimeout(ui.timer); ui.act = null; ui.phase = null; ui.sel = null; bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)'; res(a); };
     if ($('timer').checked) {
       const auto = phase === 'main' || phase === 'pending' ? { type: 'draw' } : { type: 'pass' };
       ui.timer = setTimeout(() => ui.act && ui.act(auto), TURN_MS);
-      bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth;
-      bar.style.transition = `width ${TURN_MS}ms linear`; bar.style.width = '0';
+      bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; void bar.offsetWidth;
+      bar.style.transition = `transform ${TURN_MS}ms linear`; bar.style.transform = 'scaleX(0)';
     }
     render();
   });
@@ -552,6 +575,7 @@ function modal(html, onPick) {
     const m = $('modal');
     m.firstElementChild.innerHTML = html;
     m.hidden = false;
+    popIn(m.firstElementChild);
     m.onclick = e => {
       const b = e.target.closest('button[data-v]');
       if (!b) return;
@@ -578,48 +602,98 @@ function cardHTML(c, cls = '', r = '') {
   const pos = `${(c.slot % 8) / 7 * 100}% ${Math.floor(c.slot / 8) / 7 * 100}%`;
   return `<button class="card obj ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="${rot}background-image:url(img/sheet${c.sheet}.webp);background-position:${pos};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
     <span class="tags"><span class="se" style="background:${RC[c.season] || base};color:${fg}">${c.season}</span><span class="se" style="background:${UNITS[unitOf(c.member)].col};color:#22081c">${unitOf(c.member)}</span></span>${badge ? `<span class="badge">${badge}</span>` : ''}
-    <span class="lab"><b>${c.member}</b><small>${c.no} · #${c.serial}</small><small>${c.owner === 'You' ? 'your objekt' : c.owner}</small></span></button>`;
+    <span class="lab"><i></i><b>${c.member}</b><small>${c.no} · #${c.serial}</small><small>${c.owner === 'You' ? 'your objekt' : c.owner}</small></span></button>`;
 }
 const uchips = m => { const u = UNITS[unitOf(m)]; return `<span class="chip" style="background:${u.col};color:#22081c">${u.name}</span>`; };
 const chip = s => `<span class="chip" style="background:${SC[s][0]};color:${SC[s][1]}">${s}</span>`;
 
-let lastTop = null;
+// ---------- motion ----------
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(.22,1,.36,1)';
+const FROM = new Map(); // card id -> rect it should fly in from
+const rectOf = el => el?.getBoundingClientRect();
+const anim = (el, kf, o) => { if (el && !RM.matches && el.animate) el.animate(kf, o); };
+const avatarRect = pi => rectOf($('seat' + pi)?.querySelector('.av'));
+function originOf(pi, c) {
+  if (fast) return null;
+  return G.players[pi].human ? rectOf(document.querySelector(`#hand [data-id="${c.id}"]`)) : avatarRect(pi);
+}
+function fly(el, from, ms = 380, delay = 0) {
+  if (!el || !from || RM.matches) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return;
+  const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + r.height / 2);
+  const s = Math.max(.25, Math.min(1.4, from.width / r.width)), end = getComputedStyle(el).transform, fin = end === 'none' ? '' : end;
+  el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${s}) ${fin}`, opacity: .3 }, { transform: `translate(0,0) scale(1) ${fin}`, opacity: 1 }],
+    { duration: ms, delay, easing: EASE, fill: 'backwards' });
+}
+// A card that leaves your hand for another seat: a ghost copy flies there and fades.
+function ghost(c, from, to) {
+  if (fast || RM.matches || !from || !to) return;
+  const g = document.createElement('div');
+  g.innerHTML = cardHTML(c, '');
+  const el = g.firstElementChild;
+  Object.assign(el.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', zIndex: 20, pointerEvents: 'none', margin: 0 });
+  document.body.appendChild(el);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0 }], { duration: 450, easing: EASE }).onfinish = () => el.remove();
+}
+const popIn = el => anim(el, [{ transform: 'translateY(14px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: EASE });
+
+let lastTop = null, handIds = null, lastLog = '';
+const prevCnt = {};
 function seatHTML(p, i) {
-  const n = p.hand.length, mid = (Math.min(n, 8) - 1) / 2;
-  return `<div class="who ${G.turn === i && !G.over ? 'on' : ''}"><span class="av" style="background:${AV[i]}">${p.name[0]}</span><b>${p.name}</b></div>
-    <div class="fan">${Array.from({ length: Math.min(n, 8) }, (_, k) => `<i class="mini" style="--r:${(k - mid) * 7}deg"></i>`).join('')}</div>
-    <span class="cnt">${n} card${n === 1 ? '' : 's'}<span class="dk"> · ${p.deck.length} in deck</span></span>${n === 1 ? '<span class="warn">Last card</span>' : ''}${p.note ? `<span class="say">${p.note}</span>` : ''}`;
+  const n = p.hand.length, on = G.turn === i && !G.over, next = !G.over && nextIdx(G.turn) === i;
+  return `<span class="av" style="background:${AV[i]}">${p.name[0]}</span><b>${p.name}${on ? '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</b>
+    <span class="cnt"><strong>${n}</strong><span>card${n === 1 ? '' : 's'}</span></span>
+    <span class="say">${p.note || `${p.deck.length} left in deck`}</span>
+    ${n === 1 ? '<span class="tag">Last card</span>' : next ? '<span class="nx">Next</span>' : ''}`;
 }
 
 function status(me, myTurn) {
   if (G.over) return 'Game over';
-  if (ui.jump) return 'Twin! Jump in now';
+  if (ui.jump) return 'Same member! Jump in now';
   if (ui.pick) return 'Gift: tap a card to give away';
-  if (myTurn && ui.sel) return orderGroup(ui.sel, me) ? `Tap your other ${ui.sel[0].member} cards to add them. The last one you tap ends on top.` : `Add a ${ui.sel[0].member} card that matches the pile${ui.sel.length === me.hand.length ? ', and keep a normal objekt last' : ''}`;
-  if (myTurn && me.hand.length === 1 && (me.hand[0].kind === 'pow' || star(me.hand[0]))) return `Your last card can't be a ${me.hand[0].kind === 'pow' ? 'power' : 'star'} card: ${ui.phase === 'drawn' ? 'pass' : 'draw'}`;
+  if (myTurn && ui.sel) return orderGroup(ui.sel, me) ? `Add more ${ui.sel[0].member} cards, or play` : `Add a ${ui.sel[0].member} card that matches the pile${ui.sel.length === me.hand.length ? ', and keep a normal objekt last' : ''}`;
+  if (myTurn && me.hand.length === 1 && (me.hand[0].kind === 'pow' || star(me.hand[0]))) return `Last card can't be a ${me.hand[0].kind === 'pow' ? 'power' : 'star'} card: ${ui.phase === 'drawn' ? 'pass' : 'draw'}`;
   if (myTurn) return ui.phase === 'pending' ? 'Stack a +2 or take them' : ui.phase === 'drawn' ? 'Play a card or pass' : 'Your turn';
-  return `${G.players[G.turn].name} is playing…`;
+  return `${G.players[G.turn].name}'s turn`;
 }
 
-function render(played) {
+function render() {
   if (fast || !G) return;
   const me = G.players.find(p => p.human);
-  G.players.forEach((p, i) => { if (!p.human) $('seat' + i).innerHTML = seatHTML(p, i); });
+  G.players.forEach((p, i) => {
+    if (p.human) return;
+    const s = $('seat' + i);
+    s.innerHTML = seatHTML(p, i);
+    s.classList.toggle('on', G.turn === i && !G.over);
+    if (prevCnt[i] != null && prevCnt[i] !== p.hand.length) anim(s.querySelector('.cnt strong'), [{ transform: 'scale(1.45)', color: p.hand.length > prevCnt[i] ? '#ff9b9b' : '#9bffcf' }, { transform: 'scale(1)' }], { duration: 420, easing: EASE });
+    prevCnt[i] = p.hand.length;
+  });
   const tops = G.pile.filter(c => c.kind === 'obj').slice(-3), top = tops.at(-1);
-  $('pile').innerHTML = tops.map(c => cardHTML(c, c === top && played && top !== lastTop ? 'new' : '', tilt(c))).join('');
-  $('pile').querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
+  const pk = tops.map(c => c.id).join();
+  if ($('pile').dataset.k !== pk) {
+    $('pile').dataset.k = pk;
+    $('pile').innerHTML = tops.map(c => cardHTML(c, '', tilt(c))).join('');
+    $('pile').querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
+  }
+  if (top !== lastTop && lastTop) {
+    const el = $('pile').lastElementChild;
+    FROM.has(top.id) ? fly(el, FROM.get(top.id), 420) : anim(el, [{ transform: `scale(1.25) rotate(${tilt(top)}deg)`, opacity: 0 }, { transform: `rotate(${tilt(top)}deg)`, opacity: 1 }], { duration: 300, easing: EASE });
+    FROM.delete(top.id);
+  }
   lastTop = top;
   const t = G.target, myTurn = !!ui.act;
-  $('ring').style.setProperty('--ring', G.pending ? 'var(--acc)' : SC[t.season][0]);
-  $('ring').classList.toggle('ccw', G.dir === -1);
-  $('target').innerHTML = G.pending ? `<b>+${G.pending}</b> pending: play a +2 or take them`
+  $('target').innerHTML = G.pending ? `<span class="chip" style="background:var(--acc);color:#1a0710">+${G.pending}</span> pending: stack a +2 or take them`
     : t.lock === 'season' ? `Must match ${chip(t.season)}` : `Match ${chip(t.season)} or ${uchips(t.member)}`;
-  $('log').innerHTML = G.log.map(l => `<li>${l}</li>`).join('');
+  const line = G.log[0] || '';
+  if (line !== lastLog) { $('log').innerHTML = `<b>${line}</b>`; anim($('log').firstChild, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: EASE }); lastLog = line; }
   const canDraw = myTurn && !ui.sel && (ui.phase === 'main' || ui.phase === 'pending') && (me.deck.length || ui.phase === 'pending');
   $('drawpile').classList.toggle('go', !!canDraw);
-  $('deckn').textContent = `Your deck · ${me.deck.length}`;
+  $('deckn').textContent = `${me.deck.length} in your deck`;
   $('status').textContent = status(me, myTurn);
-  $('mine').textContent = `${me.stars} star card${me.stars === 1 ? '' : 's'} dealt`;
+  $('mine').textContent = `${me.stars} star card${me.stars === 1 ? '' : 's'} dealt · order ${G.dir === 1 ? 'Kiwi → Moss → Pebble' : 'Pebble → Moss → Kiwi'}`;
   const btns = [];
   if (ui.jump) btns.push(`<button class="btn big" data-a="jump">Jump in!</button>`);
   if (ui.prompt) btns.push(`<button class="btn big" data-a="prompt">${ui.prompt.label}</button>`);
@@ -630,17 +704,22 @@ function render(played) {
     else if (ui.phase === 'main') btns.push(me.deck.length ? `<button class="btn" data-a="draw">Draw</button>` : `<button class="btn" data-a="pass">Pass (deck empty)</button>`);
     else btns.push(`<button class="btn alt" data-a="pass">Pass</button>`);
   }
-  $('actions').innerHTML = btns.join('');
+  const acts = btns.join('');
+  if ($('actions').dataset.k !== acts) { $('actions').innerHTML = acts; $('actions').dataset.k = acts; anim($('actions').firstElementChild, [{ transform: 'scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: EASE }); }
   const jumpCard = ui.jump && top;
   const look = c => {
     if (ui.pick) return 'ok';
     if (jumpCard) return twin(c, jumpCard) ? 'twin' : 'no';
-    if (!myTurn) return 'no';
+    if (!myTurn) return '';
     if (ui.sel) { const i = ui.sel.indexOf(c); return i >= 0 ? `sel n${i + 1}` : partner(c, ui.sel[0]) ? 'ok' : 'no'; }
     return canPlay(c, me) || canGroup(c, me) ? 'ok' : 'no';
   };
   const mid = (me.hand.length - 1) / 2;
-  $('hand').innerHTML = me.hand.map((c, i) => cardHTML(c, look(c), ((i - mid) * Math.min(4, 24 / me.hand.length)).toFixed(1))).join('');
+  const hk = me.hand.map(c => c.id + look(c)).join();
+  if ($('hand').dataset.k !== hk) { $('hand').dataset.k = hk; $('hand').innerHTML = me.hand.map((c, i) => cardHTML(c, look(c), ((i - mid) * Math.min(4, 24 / me.hand.length)).toFixed(1))).join(''); }
+  const fresh = me.hand.filter(c => !handIds || !handIds.has(c.id));
+  fresh.forEach((c, k) => { fly(document.querySelector(`#hand [data-id="${c.id}"]`), FROM.get(c.id) || rectOf($('drawpile')), 420, handIds ? k * 60 : k * 70); FROM.delete(c.id); });
+  handIds = new Set(me.hand.map(c => c.id));
 }
 
 $('actions').onclick = e => {
@@ -687,6 +766,7 @@ function finish(pi, byCount) {
     <p>You've won ${state.won} of ${state.played} this session.</p>
     <button class="btn" id="again">Deal again</button>`;
   o.hidden = false;
+  popIn(o.firstElementChild);
   render();
   $('again').onclick = start;
   $('again').focus();
@@ -700,6 +780,7 @@ function start(e) {
   $('over').hidden = true; $('modal').hidden = true; $('flash').hidden = true;
   state.timer = $('timer').checked; save();
   newGame(ensurePremier([mkPlayer('You', true), ...BOTS.map(n => mkPlayer(n, false))]));
+  handIds = null; lastTop = null; lastLog = ''; FROM.clear(); Object.keys(prevCnt).forEach(k => delete prevCnt[k]);
   render();
   loop(G.id);
 }
