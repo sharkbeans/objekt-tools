@@ -209,7 +209,7 @@ details[open] summary::after{transform:rotate(45deg)}
       <ul>
         <li>Special (Gift): matches like a normal objekt, then you give one card from your hand to any player.</li>
         <li>Premier (Hand swap): wild, play it on anything, then swap your whole hand with any player or keep yours.</li>
-        <li>Max 2 star cards per deck. Special is about 1 objekt in 12, Premier 1 in 25, and every game deals at least one Premier to someone. In a group, only the top card's power happens.</li>
+        <li>Max 2 star cards per deck. Special is about 1 objekt in 12, Premier 1 in 25, and every game deals at least one Premier to someone. Every star card triggers, even inside a group: play ChaeWon First with ChaeWon Premier and you still swap.</li>
         <li>Reverse, Draw 2 and Season change can be played any time on your turn. Answer a +2 with your own to stack it.</li>
       </ul>
       <p class="mut">Real tripleS objekt images (MODHAUS) via objekt.top, dealt at random. Serials and owners are made up; real inventories come later.</p>
@@ -329,7 +329,7 @@ function canPlay(c, p) {
 const canGroup = (c, p) => !G.pending && c.kind === 'obj' && p.hand.some(h => partner(h, c)) && [c, ...p.hand.filter(h => partner(h, c))].some(h => canPlay(h, p));
 // A same-member group: a card that matches the pile goes first, the rest follow in tap order.
 function orderGroup(sel, p) {
-  const first = sel.find(c => canPlay(c, p));
+  const first = sel.find(c => canPlay(c, p) && !star(c)) || sel.find(c => canPlay(c, p));
   if (!first) return null;
   const order = [first, ...sel.filter(c => c !== first)];
   if (order.length === p.hand.length && star(order.at(-1))) return null;
@@ -391,17 +391,21 @@ async function turn() {
     }
     if (act.type === 'pass') { G.passes++; say(`${p.name} passes`, pi); break; }
     let c = act.card, r = await doPlay(pi, c);
+    const powers = r.power ? [[r.power, c]] : []; // every star card in a group triggers, in the order played
     if (G.id !== id) return;
     for (const x of act.extra || []) {
-      r = { skip: r.skip, power: (await doPlay(pi, x)).power };
+      const rx = await doPlay(pi, x);
       if (G.id !== id) return;
+      if (rx.power) powers.push([rx.power, x]);
       c = x;
     }
     if (act.extra?.length) { G.combos++; say(`${p.name} plays ${act.extra.length + 1} ${c.member} cards together`, pi); render(); }
     if (!p.hand.length) return finish(pi);
-    if (r.power === 'gift') await gift(pi, c);
-    if (r.power === 'swap') await swap(pi, c);
-    if (G.id !== id) return;
+    for (const [pw, sc] of powers) {
+      if (pw === 'gift') await gift(pi, sc);
+      if (pw === 'swap') await swap(pi, sc);
+      if (G.id !== id) return;
+    }
     await lastCard(pi);
     if (c.kind === 'obj') {
       const j = await jumps(pi, c);
