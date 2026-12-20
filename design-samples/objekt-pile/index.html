@@ -183,7 +183,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
     <div>
       <h2>Special cards</h2>
       <ul>
-        <li>Special (Spotlight): play on anything. The next player must match its member.</li>
+        <li>Special (Wild): play on anything. The next player matches its season or member as usual.</li>
         <li>Premier (Encore): play on anything, then play one more card.</li>
         <li>Special and Premier are dealt more often than real drop rates: about 1 in 7 and 1 in 14 cards. Max 2 per deck.</li>
         <li>Power cards (Skip, Reverse, Gift +2, Season change) can be played any time on your turn. They don't change the top objekt. Answer a Gift +2 with your own to pass it on, stacked.</li>
@@ -271,7 +271,6 @@ function canPlay(c, p, chain) {
   if (G.pending) return c.kind === 'pow' && c.p === 'plus2';
   if (c.kind === 'pow' || star(c)) return true;
   const t = G.target;
-  if (t.lock === 'member') return c.member === t.member;
   if (t.lock === 'season') return c.fam === t.season;
   return c.fam === t.season || c.member === t.member;
 }
@@ -292,8 +291,8 @@ async function doPlay(pi, c) {
       say(`${p.name} changes the season to ${s}`, pi);
     }
   } else {
-    G.target = { season: c.fam, member: c.member, lock: c.cls === 'Special' ? 'member' : null };
-    if (c.cls === 'Special') say(`${p.name}: Spotlight on ${c.member}!`, pi);
+    G.target = { season: c.fam, member: c.member, lock: null };
+    if (c.cls === 'Special') say(`${p.name} plays a wild ${c.season} ${c.member}`, pi);
     else if (c.cls === 'Premier') { r.extra = 'encore'; say(`${p.name}: Premier encore!`, pi); }
     else { r.extra = 'chain'; say(`${p.name} plays ${c.season} ${c.member}`, pi); }
   }
@@ -470,7 +469,7 @@ function pickSeason() {
 function cardHTML(c, cls = '') {
   if (c.kind === 'pow') return `<button class="card pow ${cls}" data-id="${c.id}" aria-label="${POW[c.p][1]}"><span class="g">${POW[c.p][0]}</span><span class="n">${POW[c.p][1]}</span></button>`;
   const [base, fg] = SC[c.fam];
-  const badge = c.cls === 'Special' ? 'Spotlight' : c.cls === 'Premier' ? 'Encore' : '';
+  const badge = c.cls === 'Special' ? 'Wild' : c.cls === 'Premier' ? 'Encore' : '';
   const pos = `${(c.slot % 8) / 7 * 100}% ${Math.floor(c.slot / 8) / 7 * 100}%`;
   return `<button class="card obj img ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="background-image:url(img/sheet${c.sheet}.webp);background-position:${pos};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
     <span class="se" style="background:${RC[c.season] || base};color:${fg}">${c.season}</span>${badge ? `<span class="badge">${badge}</span>` : ''}
@@ -494,7 +493,6 @@ function render(played) {
   lastTop = top;
   const t = G.target;
   $('target').innerHTML = G.pending ? `Gift +${G.pending} pending: play a +2 or take them`
-    : t.lock === 'member' ? `Spotlight: must match <b>${t.member}</b>`
     : t.lock === 'season' ? `Must match ${chip(t.season)}`
     : `Match ${chip(t.season)} or <b>${t.member}</b>`;
   $('meta').innerHTML = `<span>Order: ${G.dir === 1 ? 'clockwise' : 'counter-clockwise'}</span><span>Next: ${G.players[nextIdx(G.turn)].name}</span>`;
