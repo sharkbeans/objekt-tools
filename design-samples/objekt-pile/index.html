@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Objekt Pile prototype</title>
-<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game played with objekt-style cards against three bots. Match the top card by season or member, combo cards of the same member, jump in out of turn with a twin card, and use Skip, Reverse, Gift +2 and Season change power cards. Every player is dealt a random deck. Includes a balance check that simulates bot games to see whether star cards decide games. A shedding game in the family of Crazy Eights.">
+<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game played with objekt-style cards against three bots. Match the top card by season or member, play several cards of the same member together, jump in out of turn with a twin card, and use Skip, Reverse, Gift +2 and Season change power cards. Every player is dealt a random deck. Includes a balance check that simulates bot games to see whether star cards decide games. A shedding game in the family of Crazy Eights.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -62,7 +62,8 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 .card{--w:clamp(66px,17vw,96px);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.08);border:2px solid #ffffff55;padding:calc(var(--w)*.07);display:flex;flex-direction:column;text-align:left;position:relative;overflow:hidden;cursor:pointer;font-size:calc(var(--w)*.11);line-height:1.15;transition:transform .12s}
 .obj{background:linear-gradient(170deg,var(--s) 0 58%,color-mix(in srgb,var(--s),#000 30%) 58%);color:var(--f);box-shadow:inset calc(var(--w)*.06) 0 0 var(--m)}
 .obj .se{font-weight:700;opacity:.85}
-.obj .mem{font-weight:800;font-size:calc(var(--w)*.17);margin-top:auto;margin-bottom:auto;overflow-wrap:anywhere}
+.obj .mem{font-weight:800;font-size:calc(var(--w)*.17);margin-top:auto;margin-bottom:auto;white-space:nowrap}
+.obj .mem.long{font-size:calc(var(--w)*.135)}
 .obj .no,.obj .ser,.obj .own{font-size:calc(var(--w)*.095);color:#fff}
 .obj .own{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .obj.premier{border:3px solid var(--gold);box-shadow:inset calc(var(--w)*.06) 0 0 var(--m),0 0 14px var(--gold)}
@@ -73,6 +74,9 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 .pow .n{font-weight:500}
 #hand .card.ok{transform:translateY(-6px);border-color:var(--gold);outline:2px solid var(--gold)}
 #hand .card.no{opacity:.45;cursor:default}
+#hand .card.sel{transform:translateY(-14px);outline:3px solid var(--acc)}
+#hand .card.sel::after{position:absolute;bottom:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#2b0b23;font-weight:800;font-size:14px;display:grid;place-items:center}
+#hand .card.n1::after{content:'1'}#hand .card.n2::after{content:'2'}#hand .card.n3::after{content:'3'}#hand .card.n4::after{content:'4'}#hand .card.n5::after{content:'5'}#hand .card.n6::after{content:'6'}#hand .card.n7::after{content:'7'}
 #hand .card.twin{outline:3px solid #9ff;transform:translateY(-10px)}
 #hand .card:not(.no):hover{transform:translateY(-10px)}
 #over,#modal{position:fixed;inset:0;background:#2b0b23e6;display:grid;place-items:center;text-align:center;padding:16px;z-index:5}
@@ -119,7 +123,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
     <details id="opts" open><summary>Deck and rules</summary><form id="setup">
       <label>Chain rule
         <select id="chainrule">
-          <option value="combo">Same member combo, any number</option>
+          <option value="combo">Play same-member cards together</option>
           <option value="off">Off</option>
           <option value="member">Same member, +1 card</option>
           <option value="any">Season or member, +1 card</option>
@@ -170,7 +174,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
         <li>Everyone is dealt a random deck of 10 objekts plus the same 4 power cards. You start with 5 and draw only from your own deck.</li>
         <li>Seasons count by name: Atom01 and Atom02 are both Atom.</li>
         <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or member. Can't play? Draw one, then play it or pass.</li>
-        <li>Combo: after an objekt, add more objekts of the same member from any season (SeoYeon Atom, then SeoYeon Binary). The last one becomes the top card. Other chain rules are in the settings.</li>
+        <li>Play together: if the card you play has the same member as other cards in your hand, from any season, tap them too and play them all at once. The last one you tap goes on top. Other rules are in the settings.</li>
         <li>Jump in: when someone plays an objekt and you hold the same member and season name, hit Jump in to play it out of turn. Play continues from you.</li>
         <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget.</li>
         <li>Your last card must be a normal objekt, never a power or star card.</li>
@@ -212,6 +216,7 @@ const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const star = c => c.kind === 'obj' && (c.cls === 'Special' || c.cls === 'Premier');
 const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member && h.fam === c.fam;
+const partner = (h, c) => h !== c && h.kind === 'obj' && !star(h) && h.member === c.member;
 const times = (n, f) => Array.from({ length: n }, f);
 
 function obj(member, season, cls, owner) {
@@ -236,10 +241,11 @@ function mkPlayer(name, human) {
 
 // ---------- engine ----------
 let G = null, fast = false, gameNo = 0;
-const ui = { act: null, phase: null, chain: null, jump: null, prompt: null, timer: null, pend: [] };
+const ui = { sel: null, act: null, phase: null, chain: null, jump: null, prompt: null, timer: null, pend: [] };
 const sleep = ms => fast ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
 const nextIdx = (i, steps = 1) => { const n = G.players.length; return ((i + G.dir * steps) % n + n) % n; };
-function say(t, pi) { if (fast) return; G.log.unshift(t); G.log.length = Math.min(G.log.length, 5); if (pi != null) G.players[pi].note = t; }
+const YOU = { plays: 'play', draws: 'draw', passes: 'pass', takes: 'take', skips: 'skip', reverses: 'reverse', gifts: 'gift', changes: 'change', jumps: 'jump', has: 'have' };
+function say(t, pi) { if (fast) return; t = t.replace(/^You (\w+)/, (m, v) => 'You ' + (YOU[v] || v)); G.log.unshift(t); G.log.length = Math.min(G.log.length, 5); if (pi != null) G.players[pi].note = t; }
 function drawN(p, n) { let k = 0; while (k < n && p.deck.length) { p.hand.push(p.deck.shift()); k++; } return k; }
 
 function newGame(players) {
@@ -312,8 +318,15 @@ async function turn() {
       continue;
     }
     if (act.type === 'pass') { G.passes++; say(`${p.name} passes`, pi); break; }
-    const c = act.card, r = await doPlay(pi, c);
+    let c = act.card;
+    const r = await doPlay(pi, c);
     if (G.id !== id) return;
+    for (const x of act.extra || []) {
+      await doPlay(pi, x);
+      if (G.id !== id) return;
+      c = x;
+    }
+    if (act.extra?.length) { G.combos++; say(`${p.name} plays ${act.extra.length + 1} ${c.member} cards together`, pi); render(); }
     if (!p.hand.length) return finish(pi);
     await lastCard(pi);
     if (c.kind === 'obj') {
@@ -323,7 +336,7 @@ async function turn() {
     }
     if (r.skip) skip = true;
     if (r.extra === 'encore') { phase = 'encore'; chain = null; continue; }
-    if (r.extra === 'chain' && chainRule !== 'off' && (chainRule === 'combo' || chained < 1) && p.hand.some(h => canPlay(h, p, c))) { chained++; phase = 'chain'; chain = c; if (!p.human) await sleep(400); continue; }
+    if (r.extra === 'chain' && (chainRule === 'member' || chainRule === 'any') && chained < 1 && p.hand.some(h => canPlay(h, p, c))) { chained++; phase = 'chain'; chain = c; if (!p.human) await sleep(400); continue; }
     break;
   }
   if (chained) G.combos++;
@@ -408,7 +421,8 @@ function botAct(pi, phase, chain) {
   if (threat && attack) return play(attack);
   if (norm.length) {
     const score = c => p.hand.filter(h => h !== c && h.member === c.member).length * 2 + p.hand.filter(h => h !== c && h.fam === c.fam).length;
-    return play(norm.sort((a, b) => score(b) - score(a))[0]);
+    const best = norm.sort((a, b) => score(b) - score(a))[0];
+    return chainRule === 'combo' ? { type: 'play', card: best, extra: p.hand.filter(h => partner(h, best)) } : play(best);
   }
   if (stars.length) return play(stars.find(c => c.cls === 'Special' && threat) || stars[0]);
   if (pow.length) return play(pow.find(c => c.p === 'season') || pow[0]);
@@ -420,7 +434,7 @@ const bar = $('timebar');
 function humanAct(phase, chain) {
   return new Promise(res => {
     ui.phase = phase; ui.chain = chain;
-    ui.act = a => { clearTimeout(ui.timer); ui.act = null; ui.phase = null; ui.chain = null; bar.style.transition = 'none'; bar.style.width = '0'; res(a); };
+    ui.act = a => { clearTimeout(ui.timer); ui.act = null; ui.sel = null; ui.phase = null; ui.chain = null; bar.style.transition = 'none'; bar.style.width = '0'; res(a); };
     if ($('timer').checked) {
       const auto = phase === 'main' || phase === 'pending' ? { type: 'draw' } : { type: 'pass' };
       ui.timer = setTimeout(() => ui.act && ui.act(auto), TURN_MS);
@@ -447,7 +461,7 @@ function cardHTML(c, cls = '') {
   const [base, fg] = SC[c.fam], bg = RC[c.season] || base;
   const badge = c.cls === 'Special' ? 'Spotlight' : c.cls === 'Premier' ? 'Encore' : '';
   return `<button class="card obj ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="--s:${bg};--f:${fg};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
-    ${badge ? `<span class="badge">${badge}</span>` : ''}<span class="se">${c.season}</span><span class="mem">${c.member}</span>
+    ${badge ? `<span class="badge">${badge}</span>` : ''}<span class="se">${c.season}</span><span class="mem${c.member.length > 7 ? ' long' : ''}">${c.member}</span>
     <span class="no">${c.no} · ${c.cls}</span><span class="ser">#${c.serial}</span><span class="own">${c.owner === 'You' ? 'your objekt' : c.owner}</span></button>`;
 }
 const chip = s => `<span class="chip" style="background:${SC[s][0]};color:${SC[s][1]}">${s}</span>`;
@@ -474,25 +488,35 @@ function render(played) {
   $('meta').innerHTML = `<span>Order: ${G.dir === 1 ? 'clockwise' : 'counter-clockwise'}</span><span>Next: ${G.players[nextIdx(G.turn)].name}</span>`;
   $('log').innerHTML = G.log.map(l => `<li>${l}</li>`).join('');
   const myTurn = !!ui.act;
-  $('status').textContent = G.over ? 'Game over' : ui.jump ? 'Twin! Jump in now' : myTurn ? (ui.phase === 'chain' ? (chainRule === 'combo' ? `Combo: add more ${ui.chain.member}, or end turn` : `Chain one more ${chainRule === 'any' ? `${ui.chain.fam} or ${ui.chain.member}` : ui.chain.member}?`) : ui.phase === 'encore' ? 'Encore: play one more' : ui.phase === 'pending' ? 'Stack a +2 or take them' : 'Your turn') : `${G.players[G.turn].name} is playing…`;
+  $('status').textContent = G.over ? 'Game over' : ui.jump ? 'Twin! Jump in now' : myTurn && ui.sel ? `Tap more ${ui.sel[0].member} cards to play together. The last one you tap goes on top.` : myTurn ? (ui.phase === 'chain' ? (`Chain one more ${chainRule === 'any' ? `${ui.chain.fam} or ${ui.chain.member}` : ui.chain.member}?`) : ui.phase === 'encore' ? 'Encore: play one more' : ui.phase === 'pending' ? 'Stack a +2 or take them' : 'Your turn') : `${G.players[G.turn].name} is playing…`;
   $('mine').textContent = `${me.stars} star card${me.stars === 1 ? '' : 's'} dealt · ${me.deck.length} left in your deck`;
   const btns = [];
   if (ui.jump) btns.push(`<button class="btn big" data-a="jump">Jump in!</button>`);
   if (ui.prompt) btns.push(`<button class="btn big" data-a="prompt">${ui.prompt.label}</button>`);
-  if (myTurn) {
+  if (myTurn && ui.sel) {
+    btns.push(`<button class="btn" data-a="set">Play ${ui.sel.length} card${ui.sel.length === 1 ? '' : 's'}</button><button class="btn alt" data-a="cancel">Cancel</button>`);
+  } else if (myTurn) {
     if (ui.phase === 'pending') btns.push(`<button class="btn" data-a="draw">Take +${G.pending}</button>`);
     else if (ui.phase === 'main') btns.push(me.deck.length ? `<button class="btn" data-a="draw">Draw</button>` : `<button class="btn" data-a="pass">Pass (deck empty)</button>`);
     else btns.push(`<button class="btn alt" data-a="pass">${ui.phase === 'chain' ? 'End turn' : 'Pass'}</button>`);
   }
   $('actions').innerHTML = btns.join('');
   const jumpCard = ui.jump && top;
-  $('hand').innerHTML = me.hand.map(c => cardHTML(c, jumpCard && twin(c, jumpCard) ? 'twin' : myTurn ? (canPlay(c, me, ui.chain) ? 'ok' : 'no') : 'no')).join('');
+  const look = c => {
+    if (jumpCard) return twin(c, jumpCard) ? 'twin' : 'no';
+    if (!myTurn) return 'no';
+    if (ui.sel) { const i = ui.sel.indexOf(c); return i >= 0 ? `sel n${i + 1}` : partner(c, ui.sel[0]) ? 'ok' : 'no'; }
+    return canPlay(c, me, ui.chain) ? 'ok' : 'no';
+  };
+  $('hand').innerHTML = me.hand.map(c => cardHTML(c, look(c))).join('');
 }
 
 $('actions').onclick = e => {
   const a = e.target.closest('button')?.dataset.a;
   if (a === 'jump' && ui.jump) ui.jump();
   else if (a === 'prompt' && ui.prompt) ui.prompt.go();
+  else if (a === 'set' && ui.act && ui.sel) ui.act({ type: 'play', card: ui.sel[0], extra: ui.sel.slice(1) });
+  else if (a === 'cancel') { ui.sel = null; render(); }
   else if ((a === 'draw' || a === 'pass') && ui.act) ui.act({ type: a });
 };
 $('hand').onclick = e => {
@@ -501,7 +525,16 @@ $('hand').onclick = e => {
   const me = G.players.find(p => p.human), c = me.hand.find(x => x.id === id);
   if (!c) return;
   if (ui.jump && twin(c, G.pile.filter(x => x.kind === 'obj').at(-1))) return ui.jump();
-  if (ui.act && canPlay(c, me, ui.chain)) ui.act({ type: 'play', card: c });
+  if (ui.act && ui.sel) {
+    const i = ui.sel.indexOf(c);
+    if (i === 0) ui.sel = null;
+    else if (i > 0) ui.sel.splice(i, 1);
+    else if (partner(c, ui.sel[0])) ui.sel.push(c);
+    return render();
+  }
+  if (!ui.act || !canPlay(c, me, ui.chain)) return;
+  if (chainRule === 'combo' && !ui.chain && c.kind === 'obj' && !star(c) && me.hand.some(h => partner(h, c))) { ui.sel = [c]; return render(); }
+  ui.act({ type: 'play', card: c });
 };
 
 // ---------- game flow ----------
@@ -515,7 +548,7 @@ function finish(pi, byCount) {
   clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null });
   const o = $('over');
   o.firstElementChild.innerHTML = `<h2>${me ? 'You win!' : `${w.name} wins`}</h2>
-    <p>${byCount ? 'Everyone was stuck, so the fewest cards won.' : `${me ? 'You' : w.name} emptied their hand with ${w.stars} star card${w.stars === 1 ? '' : 's'} in the deck.`}</p>
+    <p>${byCount ? 'Everyone was stuck, so the fewest cards won.' : `${me ? 'You' : w.name} emptied ${me ? 'your' : 'their'} hand with ${w.stars} star card${w.stars === 1 ? '' : 's'} in the deck.`}</p>
     <p class="mut">${G.players.map(p => `${p.name}: ${p.hand.length} left`).join(' · ')}</p>
     <p>You've won ${state.won} of ${state.played} this session.</p>
     <button class="btn" id="again">Deal again</button>`;
