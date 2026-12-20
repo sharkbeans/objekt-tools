@@ -201,7 +201,7 @@ header .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify
       <ul>
         <li>Special (Gift): play on anything, then give one card from your hand to any player.</li>
         <li>Premier (Hand swap): play on anything, then swap your whole hand with any player, or keep yours.</li>
-        <li>In a group, only the top card's power happens. Max 2 star cards per deck; Special is about 1 card in 12, Premier 1 in 25.</li>
+        <li>In a group, only the top card's power happens. Max 2 star cards per deck; Special is about 1 card in 12, Premier 1 in 25, and every game deals at least one Premier to someone.</li>
         <li>Skip, Reverse, Draw 2 and Season change can be played any time on your turn and leave the top objekt as it is. Answer a +2 with your own to stack it.</li>
       </ul>
       <p class="mut">Real tripleS objekt images (MODHAUS) via objekt.top, dealt at random. Serials and owners are made up; real inventories come later. Classes in play: First, Special and Premier.</p>
@@ -264,6 +264,18 @@ function mkPlayer(name, human) {
   for (let i = 0; i < 10; i++) objs.push(obj(rollClass(objs.filter(star).length), name));
   const deck = shuffle([...objs, ...Object.keys(POW).map(p => ({ id: ++uid, kind: 'pow', p, owner: name }))]);
   return { name, human, stars: objs.filter(star).length, premier: objs.some(c => c.cls === 'Premier'), deck, hand: deck.splice(0, 5), note: '' };
+}
+// Every game has at least one Premier somewhere: if nobody rolled one, a random player
+// (with room under the 2-star cap) has one of their First objekts upgraded.
+function ensurePremier(players) {
+  if (players.some(p => p.premier)) return players;
+  const p = rnd(players.filter(q => q.stars < 2).length ? players.filter(q => q.stars < 2) : players);
+  const pile = [...p.hand.map((c, i) => [p.hand, i]), ...p.deck.map((c, i) => [p.deck, i])]
+    .filter(([a, i]) => a[i].kind === 'obj' && (p.stars < 2 ? a[i].cls === 'First' : a[i].cls === 'Special'));
+  const [arr, i] = rnd(pile);
+  arr[i] = obj('Premier', p.name);
+  p.premier = true; p.stars = [...p.hand, ...p.deck].filter(star).length;
+  return players;
 }
 
 // ---------- engine ----------
@@ -687,7 +699,7 @@ function start(e) {
   Object.assign(ui, { act: null, jump: null, prompt: null, pick: null, phase: null, sel: null });
   $('over').hidden = true; $('modal').hidden = true; $('flash').hidden = true;
   state.timer = $('timer').checked; save();
-  newGame([mkPlayer('You', true), ...BOTS.map(n => mkPlayer(n, false))]);
+  newGame(ensurePremier([mkPlayer('You', true), ...BOTS.map(n => mkPlayer(n, false))]));
   render();
   loop(G.id);
 }
@@ -700,7 +712,7 @@ $('run').onclick = () => {
   const batch = async () => {
     const keep = G; fast = true;
     for (let k = 0; k < 100; k++) {
-      newGame([0, 1, 2, 3].map(i => mkPlayer('Bot' + i, false)));
+      newGame(ensurePremier([0, 1, 2, 3].map(i => mkPlayer('Bot' + i, false))));
       await loop(G.id);
       G.players.forEach(q => { seen[q.stars]++; if (q.premier) seen[3]++; });
       const w = G.players[G.winner]; wins[w.stars]++; if (w.premier) wins[3]++;
