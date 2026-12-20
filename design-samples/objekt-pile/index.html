@@ -88,7 +88,6 @@ header .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify
 .card{--w:var(--hw);width:var(--w);aspect-ratio:55/85;border-radius:calc(var(--w)*.08);border:2px solid #ffffff55;display:flex;flex-direction:column;text-align:left;position:relative;overflow:hidden;cursor:pointer;font-size:calc(var(--w)*.11);line-height:1.15;transition:transform .12s,filter .12s;padding:0}
 .obj{background-color:#2b0b23;background-size:800% 800%;justify-content:space-between;box-shadow:inset calc(var(--w)*.05) 0 0 var(--m)}
 .obj .tags{display:flex;justify-content:space-between;margin:calc(var(--w)*.05)}
-.obj .us{display:grid;gap:2px;justify-items:end}
 .obj .se{padding:0 calc(var(--w)*.04);border-radius:4px;font-weight:700;font-size:calc(var(--w)*.1)}
 .obj .lab{background:#120510d9;color:#fff;padding:calc(var(--w)*.03) calc(var(--w)*.05);display:grid;line-height:1.2}
 .obj .lab b{font-size:calc(var(--w)*.13);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -190,7 +189,7 @@ header .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify
       <h2>How to play</h2>
       <ul>
         <li>Everyone is dealt a random deck of 10 objekts plus the same 4 power cards. You start with 5 and draw from your own deck (tap it, or press Draw).</li>
-        <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or by unit: any member who shares a tripleS unit with the top card's member (LOVElution, EVOLution, NXT, Glow, AAA or KRE, tagged on each card). Atom01 and Atom02 both count as Atom.</li>
+        <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or by unit group, tagged on each card: LOVElution, EVOLution, or NXT + Glow (the two 4-member units count as one group). Each group has 8 members, so every member is equally easy to play. Atom01 and Atom02 both count as Atom.</li>
         <li>Play together: tap a card, then your other cards of the same member, from any season or class, and press Play. One must match the pile; the last one you tap ends on top.</li>
         <li>Jump in: when someone plays an objekt and you hold the same member and season name, hit Jump in to play it out of turn.</li>
         <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget.</li>
@@ -225,17 +224,18 @@ const RC = { Atom02: '#FFB300', Binary02: '#3FD96B', Cream02: '#FF4F8B', Divine0
 const MC = { SeoYeon: '#22AEFF', HyeRin: '#9200FF', JiWoo: '#FFF800', ChaeYeon: '#98F21D', YooYeon: '#DB0C74', SooMin: '#FC83A4', NaKyoung: '#6799A0', YuBin: '#FFE3E2',
   Kaede: '#FFC935', DaHyun: '#FF9AD6', Kotone: '#FFDE00', YeonJi: '#5974FF', Nien: '#FF953F', SoHyun: '#1222B5', Xinyu: '#D51313', Mayu: '#FE8E76',
   Lynn: '#AC62B7', JooBin: '#B7F54C', HaYeon: '#52D9BB', ShiOn: '#FF428A', ChaeWon: '#C7A3E0', Sullin: '#7BBA8D', SeoAh: '#CFF3FF', JiYeon: '#FFAB62' };
-// tripleS sub-units (from the Wikipedia discography credits). Cards match if their members share any unit.
+// tripleS sub-units (Wikipedia discography credits). Each member sits in exactly one match group of 8,
+// so every member matches the same number of others: LOVElution, EVOLution, and NXT + Glow together.
 const UNITS = {
-  LOVE: { name: 'LOVElution', col: '#ff9ec4', m: ['SeoYeon', 'HyeRin', 'YuBin', 'Kaede', 'DaHyun', 'Nien', 'SoHyun', 'Xinyu'] },
-  EVOL: { name: 'EVOLution', col: '#7fe0c9', m: ['YooYeon', 'NaKyoung', 'ChaeYeon', 'JiWoo', 'SooMin', 'Kotone', 'YeonJi', 'Mayu'] },
-  NXT: { name: 'NXT', col: '#ffd166', m: ['Lynn', 'JooBin', 'HaYeon', 'ShiOn'] },
-  GLOW: { name: 'Glow', col: '#c3a6ff', m: ['ChaeWon', 'Sullin', 'SeoAh', 'JiYeon'] },
-  AAA: { name: 'AAA', col: '#ff8a7a', m: ['HyeRin', 'YooYeon', 'NaKyoung', 'YuBin'] },
-  KRE: { name: 'KRE', col: '#8fd8ff', m: ['SeoYeon', 'ChaeYeon', 'JiWoo', 'SooMin'] },
+  LOVE: { name: 'LOVElution', g: 'LOVE', m: ['SeoYeon', 'HyeRin', 'YuBin', 'Kaede', 'DaHyun', 'Nien', 'SoHyun', 'Xinyu'] },
+  EVOL: { name: 'EVOLution', g: 'EVOL', m: ['YooYeon', 'NaKyoung', 'ChaeYeon', 'JiWoo', 'SooMin', 'Kotone', 'YeonJi', 'Mayu'] },
+  NXT: { name: 'NXT', g: 'NG', m: ['Lynn', 'JooBin', 'HaYeon', 'ShiOn'] },
+  GLOW: { name: 'Glow', g: 'NG', m: ['ChaeWon', 'Sullin', 'SeoAh', 'JiYeon'] },
 };
-const unitsOf = m => Object.keys(UNITS).filter(u => UNITS[u].m.includes(m));
-const shareUnit = (a, b) => unitsOf(a).some(u => UNITS[u].m.includes(b));
+const GROUPS = { LOVE: ['LOVElution', '#ff9ec4'], EVOL: ['EVOLution', '#7fe0c9'], NG: ['NXT + Glow', '#ffd166'] };
+const unitOf = m => Object.keys(UNITS).find(u => UNITS[u].m.includes(m));
+const groupOf = m => UNITS[unitOf(m)].g;
+const shareUnit = (a, b) => groupOf(a) === groupOf(b);
 const POW = { skip: ['⊘', 'Skip'], rev: ['⇄', 'Reverse'], plus2: ['+2', 'Draw 2'], season: ['◐', 'Season change'] };
 const BOTS = ['Kiwi', 'Moss', 'Pebble'];
 const AV = ['#ff6a3d', '#5ec8ff', '#ffcf5a', '#9be36d'];
@@ -565,10 +565,10 @@ function cardHTML(c, cls = '', r = '') {
   const badge = c.cls === 'Special' ? 'Gift' : c.cls === 'Premier' ? 'Swap' : '';
   const pos = `${(c.slot % 8) / 7 * 100}% ${Math.floor(c.slot / 8) / 7 * 100}%`;
   return `<button class="card obj ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="${rot}background-image:url(img/sheet${c.sheet}.webp);background-position:${pos};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
-    <span class="tags"><span class="se" style="background:${RC[c.season] || base};color:${fg}">${c.season}</span><span class="us">${unitsOf(c.member).map(u => `<span class="se" style="background:${UNITS[u].col};color:#22081c">${u}</span>`).join('')}</span></span>${badge ? `<span class="badge">${badge}</span>` : ''}
+    <span class="tags"><span class="se" style="background:${RC[c.season] || base};color:${fg}">${c.season}</span><span class="se" style="background:${GROUPS[groupOf(c.member)][1]};color:#22081c">${unitOf(c.member)}</span></span>${badge ? `<span class="badge">${badge}</span>` : ''}
     <span class="lab"><b>${c.member}</b><small>${c.no} · #${c.serial}</small><small>${c.owner === 'You' ? 'your objekt' : c.owner}</small></span></button>`;
 }
-const uchips = m => unitsOf(m).map(u => `<span class="chip" style="background:${UNITS[u].col};color:#22081c">${UNITS[u].name}</span>`).join(' ');
+const uchips = m => { const [n, col] = GROUPS[groupOf(m)]; return `<span class="chip" style="background:${col};color:#22081c">${n}</span>`; };
 const chip = s => `<span class="chip" style="background:${SC[s][0]};color:${SC[s][1]}">${s}</span>`;
 
 let lastTop = null;
