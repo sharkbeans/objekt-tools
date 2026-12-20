@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Objekt Pile prototype</title>
-<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game played with objekt-style cards against three bots. Match the top card by season or member, optionally chain a second card, jump in out of turn with a twin card, and use Skip, Reverse, Gift +2 and Season change power cards. Includes a balance check that simulates hundreds of bot games to compare deck styles. A shedding game in the family of Crazy Eights.">
+<meta name="claude:search" content="A playable prototype of a fast match-and-discard card game played with objekt-style cards against three bots. Match the top card by season or member, optionally chain a second card, jump in out of turn with a twin card, and use Skip, Reverse, Gift +2 and Season change power cards. Every player is dealt a random deck. Includes a balance check that simulates bot games to see whether star cards decide games. A shedding game in the family of Crazy Eights.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -82,7 +82,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 .seasons button{min-height:48px;padding:0 16px;border-radius:10px;border:0;font-weight:700;color:#1b0b16;cursor:pointer}
 #you{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
 #sim{background:var(--band)}
-.row{display:grid;grid-template-columns:9em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:6px 0}
+.row{display:grid;grid-template-columns:11em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:6px 0}
 .track{background:#ffffff14;border-radius:6px;height:28px;position:relative}
 .track i{display:block;height:100%;border-radius:6px;background:var(--acc)}
 .track b{position:absolute;top:0;bottom:0;left:25%;border-left:2px dashed var(--gold)}
@@ -105,7 +105,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
   .big{min-height:48px;font-size:18px}
   #hand{gap:6px;margin-top:6px;padding-bottom:0}
   .card{--w:min(64px,calc((100vw - 56px)/5))}
-  .row{grid-template-columns:7em minmax(0,1fr) 3.5em}
+  .row{grid-template-columns:8em minmax(0,1fr) 3.5em}
 }
 </style>
 </head>
@@ -114,20 +114,9 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
   <div class="wrap">
     <div>
       <h1>Objekt Pile</h1>
-      <p class="mut">Prototype: you against 3 bots. Get rid of your hand first.</p>
+      <p class="mut">Prototype: you against 3 bots, everyone dealt a random deck. Get rid of your hand first.</p>
     </div>
     <details id="opts" open><summary>Deck and rules</summary><form id="setup">
-      <label>Your deck
-        <select id="style">
-          <option value="bias">Bias deck</option>
-          <option value="mixed">Mixed collector</option>
-          <option value="season">Season stack</option>
-          <option value="whale">Whale picks</option>
-        </select>
-      </label>
-      <label>Bias member
-        <select id="member"></select>
-      </label>
       <label>Chain rule
         <select id="chainrule">
           <option value="off">Off</option>
@@ -165,8 +154,8 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 
 <section id="sim" class="band">
   <div class="wrap">
-    <h2>Balance check: do whale decks win more?</h2>
-    <p class="mut">Runs bot-only games with one of each deck style at the table. Fair is about 25% each (dashed line).</p>
+    <h2>Balance check: do star cards decide games?</h2>
+    <p class="mut">Runs bot-only games with random decks and compares win rates by how many Special and Premier cards a deck was dealt. With 4 players, 25% is an average win rate (dashed line).</p>
     <p><button class="btn" id="run">Simulate 1,000 games</button> <small id="simnote"></small></p>
     <div id="bars"></div>
   </div>
@@ -177,10 +166,11 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
     <div>
       <h2>How to play</h2>
       <ul>
-        <li>Everyone plays from their own deck: 10 objekts plus the same 4 power cards. You start with 5 and draw only from your own deck.</li>
-        <li>Match the top objekt by season or member. Can't play? Draw one, then play it or pass.</li>
+        <li>Everyone is dealt a random deck of 10 objekts plus the same 4 power cards. You start with 5 and draw only from your own deck.</li>
+        <li>Seasons count by name: Atom01 and Atom02 are both Atom.</li>
+        <li>Match the top objekt by season (Atom, Binary, Cream, Divine, Ever) or member. Can't play? Draw one, then play it or pass.</li>
         <li>Chain (optional rule): after an objekt, play one more objekt of the same member, or of the same season or member, straight away.</li>
-        <li>Jump in: when someone plays an objekt and you hold the same member and season, hit Jump in to play it out of turn. Play continues from you.</li>
+        <li>Jump in: when someone plays an objekt and you hold the same member and season name, hit Jump in to play it out of turn. Play continues from you.</li>
         <li>Call Last card when you're down to one, or draw 2 if caught. Catch bots who forget.</li>
         <li>Your last card must be a normal objekt, never a power or star card.</li>
       </ul>
@@ -190,7 +180,7 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
       <ul>
         <li>Special (Spotlight): play on anything. The next player must match its member.</li>
         <li>Premier (Encore): play on anything, then play one more card.</li>
-        <li>Max 2 Special or Premier per deck.</li>
+        <li>Special and Premier are dealt more often than real drop rates: about 1 in 7 and 1 in 14 cards. Max 2 per deck.</li>
         <li>Power cards (Skip, Reverse, Gift +2, Season change) can be played any time on your turn. They don't change the top objekt. Answer a Gift +2 with your own to pass it on, stacked.</li>
       </ul>
       <p class="mut">Sample objekts with made-up numbers and serials; real inventories come later.</p>
@@ -201,8 +191,12 @@ select{min-height:44px;font-size:16px;background:var(--felt);border:1px solid va
 <script>
 {
 const $ = id => document.getElementById(id);
-const SEASONS = ['Atom01', 'Binary01', 'Cream01', 'Divine01', 'Ever01'];
-const SC = { Atom01: ['#FFDD00', '#1d1400'], Binary01: ['#75FB4C', '#06200a'], Cream01: ['#FF7477', '#2a0508'], Divine01: ['#B400FF', '#ffffff'], Ever01: ['#33ECFD', '#001d22'] };
+const SEASONS = ['Atom', 'Binary', 'Cream', 'Divine', 'Ever'];
+const RELEASES = ['Atom01', 'Atom02', 'Binary01', 'Binary02', 'Cream01', 'Cream02', 'Divine01', 'Divine02', 'Ever01'];
+const fam = s => s.replace(/\d+$/, '');
+const CLASS_ODDS = [['First', 60], ['Double', 18], ['Special', 15], ['Premier', 7]]; // boosted star odds
+const SC = { Atom: ['#FFDD00', '#1d1400'], Binary: ['#75FB4C', '#06200a'], Cream: ['#FF7477', '#2a0508'], Divine: ['#B400FF', '#ffffff'], Ever: ['#33ECFD', '#001d22'] };
+const RC = { Atom02: '#FFB300', Binary02: '#3FD96B', Cream02: '#FF4F8B', Divine02: '#8A2BE2' }; // 02 releases get a shifted shade
 const MEMBERS = ['SeoYeon', 'HyeRin', 'JiWoo', 'ChaeYeon', 'YooYeon', 'SooMin', 'NaKyoung', 'Kaede'];
 const MC = { SeoYeon: '#22AEFF', HyeRin: '#9200FF', JiWoo: '#FFF800', ChaeYeon: '#98F21D', YooYeon: '#DB0C74', SooMin: '#FC83A4', NaKyoung: '#6799A0', Kaede: '#FFC935' };
 const POW = { skip: ['⊘', 'Skip'], rev: ['⇄', 'Reverse'], plus2: ['+2', 'Gift +2'], season: ['◐', 'Season change'] };
@@ -214,28 +208,27 @@ let uid = 0;
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const star = c => c.kind === 'obj' && (c.cls === 'Special' || c.cls === 'Premier');
-const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member && h.season === c.season;
+const twin = (h, c) => h.kind === 'obj' && !star(h) && h.member === c.member && h.fam === c.fam;
 const times = (n, f) => Array.from({ length: n }, f);
 
 function obj(member, season, cls, owner) {
   const base = { First: 100, Double: 200, Special: 300, Premier: 400 }[cls];
-  return { id: ++uid, kind: 'obj', member, season, cls, owner,
+  return { id: ++uid, kind: 'obj', member, season, fam: fam(season), cls, owner,
     no: (base + 1 + Math.floor(Math.random() * 8)) + 'Z',
     serial: String(1 + Math.floor(Math.random() * (cls === 'Premier' ? 800 : 30000))).padStart(5, '0') };
 }
 
-const STYLES = {
-  bias: { name: 'Bias deck', make: (o, m) => SEASONS.flatMap(s => [obj(m, s, 'First', o), obj(m, s, 'First', o)]) },
-  mixed: { name: 'Mixed collector', make: o => times(10, () => obj(rnd(MEMBERS), rnd(SEASONS), 'First', o)) },
-  season: { name: 'Season stack', make: (o, m, s) => times(10, () => obj(rnd(MEMBERS), s, 'First', o)) },
-  whale: { name: 'Whale picks', make: o => [obj(rnd(MEMBERS), rnd(SEASONS), 'Premier', o), obj(rnd(MEMBERS), rnd(SEASONS), 'Special', o),
-    ...times(8, () => obj(rnd(MEMBERS), rnd(SEASONS), rnd(['First', 'First', 'Double']), o))] },
-};
+function rollClass(stars) {
+  let x = Math.random() * 100;
+  for (const [c, w] of CLASS_ODDS) { if ((x -= w) < 0) return stars >= 2 && (c === 'Special' || c === 'Premier') ? 'First' : c; }
+  return 'First';
+}
 
-function mkPlayer(name, human, style, member, season) {
-  const deck = shuffle([...STYLES[style].make(name, member || rnd(MEMBERS), season || rnd(SEASONS)),
-    ...Object.keys(POW).map(p => ({ id: ++uid, kind: 'pow', p, owner: name }))]);
-  return { name, human, style, deck, hand: deck.splice(0, 5), note: '' };
+function mkPlayer(name, human) {
+  const objs = [];
+  for (let i = 0; i < 10; i++) objs.push(obj(rnd(MEMBERS), rnd(RELEASES), rollClass(objs.filter(star).length), name));
+  const deck = shuffle([...objs, ...Object.keys(POW).map(p => ({ id: ++uid, kind: 'pow', p, owner: name }))]);
+  return { name, human, stars: objs.filter(star).length, deck, hand: deck.splice(0, 5), note: '' };
 }
 
 // ---------- engine ----------
@@ -248,20 +241,20 @@ function drawN(p, n) { let k = 0; while (k < n && p.deck.length) { p.hand.push(p
 
 function newGame(players) {
   G = { players, pile: [], target: null, turn: Math.floor(Math.random() * players.length), dir: 1, pending: 0, log: [], over: false, winner: null, turns: 0, passes: 0, id: ++gameNo };
-  const start = obj(rnd(MEMBERS), rnd(SEASONS), 'First', 'opening card');
+  const start = obj(rnd(MEMBERS), rnd(RELEASES), 'First', 'opening card');
   G.pile.push(start);
-  G.target = { season: start.season, member: start.member, lock: null };
+  G.target = { season: start.fam, member: start.member, lock: null };
 }
 
 function canPlay(c, p, chain) {
   if (p.hand.length === 1 && (c.kind === 'pow' || star(c))) return false;
-  if (chain) return c.kind === 'obj' && !star(c) && (c.member === chain.member || (chainRule === 'any' && c.season === chain.season));
+  if (chain) return c.kind === 'obj' && !star(c) && (c.member === chain.member || (chainRule === 'any' && c.fam === chain.fam));
   if (G.pending) return c.kind === 'pow' && c.p === 'plus2';
   if (c.kind === 'pow' || star(c)) return true;
   const t = G.target;
   if (t.lock === 'member') return c.member === t.member;
-  if (t.lock === 'season') return c.season === t.season;
-  return c.season === t.season || c.member === t.member;
+  if (t.lock === 'season') return c.fam === t.season;
+  return c.fam === t.season || c.member === t.member;
 }
 
 async function doPlay(pi, c) {
@@ -280,7 +273,7 @@ async function doPlay(pi, c) {
       say(`${p.name} changes the season to ${s}`, pi);
     }
   } else {
-    G.target = { season: c.season, member: c.member, lock: c.cls === 'Special' ? 'member' : null };
+    G.target = { season: c.fam, member: c.member, lock: c.cls === 'Special' ? 'member' : null };
     if (c.cls === 'Special') say(`${p.name}: Spotlight on ${c.member}!`, pi);
     else if (c.cls === 'Premier') { r.extra = 'encore'; say(`${p.name}: Premier encore!`, pi); }
     else { r.extra = 'chain'; say(`${p.name} plays ${c.season} ${c.member}`, pi); }
@@ -395,7 +388,7 @@ async function lastCard(pi) {
 
 function botSeason(p) {
   const n = {};
-  p.hand.forEach(c => { if (c.kind === 'obj' && !star(c)) n[c.season] = (n[c.season] || 0) + 1; });
+  p.hand.forEach(c => { if (c.kind === 'obj' && !star(c)) n[c.fam] = (n[c.fam] || 0) + 1; });
   const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
   return best || rnd(SEASONS);
 }
@@ -409,7 +402,7 @@ function botAct(pi, phase, chain) {
   const attack = pow.find(c => c.p === 'plus2' || c.p === 'skip');
   if (threat && attack) return play(attack);
   if (norm.length) {
-    const score = c => p.hand.filter(h => h !== c && h.member === c.member).length * 2 + p.hand.filter(h => h !== c && h.season === c.season).length;
+    const score = c => p.hand.filter(h => h !== c && h.member === c.member).length * 2 + p.hand.filter(h => h !== c && h.fam === c.fam).length;
     return play(norm.sort((a, b) => score(b) - score(a))[0]);
   }
   if (stars.length) return play(stars.find(c => c.cls === 'Special' && threat) || stars[0]);
@@ -446,7 +439,7 @@ function pickSeason() {
 // ---------- render ----------
 function cardHTML(c, cls = '') {
   if (c.kind === 'pow') return `<button class="card pow ${cls}" data-id="${c.id}" aria-label="${POW[c.p][1]}"><span class="g">${POW[c.p][0]}</span><span class="n">${POW[c.p][1]}</span></button>`;
-  const [bg, fg] = SC[c.season];
+  const [base, fg] = SC[c.fam], bg = RC[c.season] || base;
   const badge = c.cls === 'Special' ? 'Spotlight' : c.cls === 'Premier' ? 'Encore' : '';
   return `<button class="card obj ${c.cls.toLowerCase()} ${cls}" data-id="${c.id}" style="--s:${bg};--f:${fg};--m:${MC[c.member]}" aria-label="${c.season} ${c.member} ${c.no} ${c.cls}">
     ${badge ? `<span class="badge">${badge}</span>` : ''}<span class="se">${c.season}</span><span class="mem">${c.member}</span>
@@ -460,7 +453,7 @@ function render(played) {
   const me = G.players.find(p => p.human), mi = G.players.indexOf(me);
   $('seats').innerHTML = G.players.filter(p => !p.human).map(p => {
     const i = G.players.indexOf(p);
-    return `<div class="seat ${G.turn === i && !G.over ? 'on' : ''}"><b>${p.name}</b><span class="tag">${STYLES[p.style].name}</span>
+    return `<div class="seat ${G.turn === i && !G.over ? 'on' : ''}"><b>${p.name}</b><span class="tag">Random deck</span>
       <div class="backs">${'<i></i>'.repeat(Math.min(p.hand.length, 7))}<span>${p.hand.length} card${p.hand.length === 1 ? '' : 's'}</span></div>
       <small>${p.deck.length} in deck</small>${p.hand.length === 1 ? '<span class="warn">Last card</span>' : ''}<span class="say">${p.note}</span></div>`;
   }).join('');
@@ -476,8 +469,8 @@ function render(played) {
   $('meta').innerHTML = `<span>Order: ${G.dir === 1 ? 'clockwise' : 'counter-clockwise'}</span><span>Next: ${G.players[nextIdx(G.turn)].name}</span>`;
   $('log').innerHTML = G.log.map(l => `<li>${l}</li>`).join('');
   const myTurn = !!ui.act;
-  $('status').textContent = G.over ? 'Game over' : ui.jump ? 'Twin! Jump in now' : myTurn ? (ui.phase === 'chain' ? `Chain one more ${chainRule === 'any' ? `${ui.chain.season} or ${ui.chain.member}` : ui.chain.member}?` : ui.phase === 'encore' ? 'Encore: play one more' : ui.phase === 'pending' ? 'Stack a +2 or take them' : 'Your turn') : `${G.players[G.turn].name} is playing…`;
-  $('mine').textContent = `${STYLES[me.style].name} · ${me.deck.length} left in your deck`;
+  $('status').textContent = G.over ? 'Game over' : ui.jump ? 'Twin! Jump in now' : myTurn ? (ui.phase === 'chain' ? `Chain one more ${chainRule === 'any' ? `${ui.chain.fam} or ${ui.chain.member}` : ui.chain.member}?` : ui.phase === 'encore' ? 'Encore: play one more' : ui.phase === 'pending' ? 'Stack a +2 or take them' : 'Your turn') : `${G.players[G.turn].name} is playing…`;
+  $('mine').textContent = `${me.stars} star card${me.stars === 1 ? '' : 's'} dealt · ${me.deck.length} left in your deck`;
   const btns = [];
   if (ui.jump) btns.push(`<button class="btn big" data-a="jump">Jump in!</button>`);
   if (ui.prompt) btns.push(`<button class="btn big" data-a="prompt">${ui.prompt.label}</button>`);
@@ -507,7 +500,7 @@ $('hand').onclick = e => {
 };
 
 // ---------- game flow ----------
-let state = { style: 'bias', member: 'SeoYeon', chain: 'off', timer: true, played: 0, won: 0 };
+let state = { chain: 'off', timer: true, played: 0, won: 0 };
 function finish(pi, byCount) {
   G.over = true; G.winner = pi;
   if (fast) return;
@@ -517,7 +510,7 @@ function finish(pi, byCount) {
   clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null });
   const o = $('over');
   o.firstElementChild.innerHTML = `<h2>${me ? 'You win!' : `${w.name} wins`}</h2>
-    <p>${byCount ? 'Everyone was stuck, so the fewest cards won.' : `${me ? 'You' : w.name} emptied their hand with the ${STYLES[w.style].name}.`}</p>
+    <p>${byCount ? 'Everyone was stuck, so the fewest cards won.' : `${me ? 'You' : w.name} emptied their hand with ${w.stars} star card${w.stars === 1 ? '' : 's'} in the deck.`}</p>
     <p class="mut">${G.players.map(p => `${p.name}: ${p.hand.length} left`).join(' · ')}</p>
     <p>You've won ${state.won} of ${state.played} this session.</p>
     <button class="btn" id="again">Deal again</button>`;
@@ -533,9 +526,8 @@ function start(e) {
   clearTimeout(ui.timer); Object.assign(ui, { act: null, jump: null, prompt: null, phase: null, chain: null });
   $('over').hidden = true; $('modal').hidden = true;
   if (e && matchMedia('(max-width:600px)').matches) { $('opts').open = false; $('table').scrollIntoView(); }
-  state.style = $('style').value; state.member = $('member').value; state.chain = chainRule = $('chainrule').value; state.timer = $('timer').checked; save();
-  const others = Object.keys(STYLES).filter(s => s !== state.style);
-  const players = [mkPlayer('You', true, state.style, state.member), ...shuffle(others).map((s, i) => mkPlayer(BOTS[i], false, s))];
+  state.chain = chainRule = $('chainrule').value; state.timer = $('timer').checked; save();
+  const players = [mkPlayer('You', true), ...BOTS.map(n => mkPlayer(n, false))];
   newGame(players);
   render();
   loop(G.id);
@@ -543,7 +535,7 @@ function start(e) {
 
 // ---------- simulation ----------
 $('run').onclick = () => {
-  const btn = $('run'), total = 1000, wins = { bias: 0, mixed: 0, season: 0, whale: 0 };
+  const btn = $('run'), total = 1000, seen = [0, 0, 0], wins = [0, 0, 0];
   let done = 0, turns = 0, stalls = 0;
   btn.disabled = true;
   const simRule = $('chainrule').value;
@@ -551,30 +543,27 @@ $('run').onclick = () => {
   const batch = async () => {
     const keep = G, liveRule = chainRule; fast = true; chainRule = simRule;
     for (let k = 0; k < 100; k++) {
-      const players = shuffle(Object.keys(STYLES)).map((s, i) => mkPlayer('Bot' + i, false, s));
+      const players = [0, 1, 2, 3].map(i => mkPlayer('Bot' + i, false));
       newGame(players);
       await loop(G.id);
-      wins[G.players[G.winner].style]++; turns += G.turns; if (G.turns > 400) stalls++;
+      G.players.forEach(q => seen[q.stars]++); wins[G.players[G.winner].stars]++; turns += G.turns; if (G.turns > 400) stalls++;
       done++;
     }
     fast = false; G = keep; chainRule = liveRule;
     $('simnote').textContent = `${done} games · chain rule: ${ruleName} · average ${Math.round(turns / done)} turns`;
-    $('bars').innerHTML = Object.keys(STYLES).map(s => { const pc = wins[s] / done * 100; return `<div class="row"><span>${STYLES[s].name}</span><div class="track"><i style="width:${pc}%"></i><b></b></div><span>${pc.toFixed(1)}%</span></div>`; }).join('');
+    $('bars').innerHTML = [0, 1, 2].map(k => { const pc = seen[k] ? wins[k] / seen[k] * 100 : 0; return `<div class="row"><span>${k} star card${k === 1 ? '' : 's'} <small>(${Math.round(seen[k] / (done * 4) * 100)}% of decks)</small></span><div class="track"><i style="width:${pc}%"></i><b></b></div><span>${pc.toFixed(1)}%</span></div>`; }).join('');
     if (done < total) setTimeout(batch, 0); else btn.disabled = false;
   };
   setTimeout(batch, 0);
 };
 
 // ---------- boot ----------
-$('member').innerHTML = MEMBERS.map(m => `<option>${m}</option>`).join('');
-$('style').onchange = () => { $('member').closest('label').hidden = $('style').value !== 'bias'; };
 $('setup').onsubmit = start;
 function save() { window.claude?.hot?.snapshot?.(() => state); }
 function boot(d) {
   Object.assign(state, d || {});
   if (matchMedia('(max-width:600px)').matches) $('opts').open = false;
-  $('style').value = state.style; $('member').value = state.member; $('chainrule').value = state.chain; $('timer').checked = state.timer;
-  $('style').onchange();
+  $('chainrule').value = state.chain; $('timer').checked = state.timer;
   start();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
