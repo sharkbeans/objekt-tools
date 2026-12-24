@@ -20,7 +20,11 @@ import type { SeenKind } from "@/lib/match/seen-id";
 import type { ParsedItem } from "@/lib/paste-parser";
 import { ContactGallery } from "./contact-gallery";
 import { type DeskQuery, matchesDeskQuery } from "./desk-search";
-import { CopyDiscordHandle, JumpToMessage } from "./post-dialog";
+import {
+  CopyDiscordHandle,
+  CopyMessageLinks,
+  JumpToMessage,
+} from "./post-dialog";
 
 const PAGE_SIZE = 6;
 
@@ -70,8 +74,13 @@ export function ContactResults({
   }
   const pages = Math.max(1, Math.ceil(posts.length / PAGE_SIZE));
   const safePage = Math.min(page, pages - 1);
+  // Every page of results, not just the one on screen, in the order listed.
+  const hrefs = [
+    ...new Set(posts.flatMap((post) => links.get(post.message.key) ?? [])),
+  ];
   return (
     <div className="space-y-3">
+      <CopyMessageLinks hrefs={hrefs} total={posts.length} />
       {posts.length === 0 && (
         <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
           {emptyText ??

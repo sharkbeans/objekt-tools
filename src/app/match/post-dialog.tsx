@@ -156,6 +156,58 @@ export function JumpToMessage({ href }: { href: string | undefined }) {
   );
 }
 
+/** Discord's message limit without Nitro; longer pastes won't send as text. */
+const DISCORD_MESSAGE_LIMIT = 2000;
+
+/**
+ * Copy every listed trader's message link, one bare URL per line. Pasted into
+ * a Discord chat, each line becomes a clickable jump to that post.
+ */
+export function CopyMessageLinks({
+  hrefs,
+  total,
+}: {
+  hrefs: string[];
+  /** Posts listed, including any that have no link to copy. */
+  total: number;
+}) {
+  if (hrefs.length === 0) return null;
+  const count = `${hrefs.length} Discord link${hrefs.length === 1 ? "" : "s"}`;
+
+  const copy = async () => {
+    const text = hrefs.join("\n");
+    const notes = [
+      hrefs.length < total &&
+        `${total - hrefs.length} of ${total} posts have no link.`,
+      text.length > DISCORD_MESSAGE_LIMIT &&
+        "That's over Discord's 2,000-character limit, so paste them in smaller batches.",
+    ].filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied ${count}.`, {
+        description: notes.join(" ") || undefined,
+      });
+      track("match_links_copy", { count: hrefs.length });
+    } catch {
+      toast.error("Could not copy the Discord links.");
+    }
+  };
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      onClick={() => void copy()}
+      title="Copy a link to every post listed here, one per line"
+    >
+      <DiscordIcon className="size-3.5 shrink-0 text-[#5865F2]" />
+      Copy all {count}
+      <CopyIcon className="shrink-0" />
+    </Button>
+  );
+}
+
 function itemLabel(item: {
   member: string | null;
   season: string;

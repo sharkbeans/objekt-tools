@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { messageKey } from "../src/lib/discord/transcript";
 
 const POSTS = `offer344 — 3:41 PM
 HAVE
@@ -27,9 +28,17 @@ async function openDesk(page: Page, mine: string) {
   await page.goto("/match");
 }
 
-async function deliver(page: Page, wants: string, id: string) {
+async function deliver(
+  page: Page,
+  wants: string,
+  id: string,
+  {
+    transcript = POSTS,
+    links = {},
+  }: { transcript?: string; links?: Record<string, string> } = {},
+) {
   await page.evaluate(
-    ({ transcript, wants, id }) =>
+    ({ transcript, wants, id, links }) =>
       new Promise<void>((resolve, reject) => {
         const send = () =>
           window.postMessage(
@@ -56,6 +65,7 @@ async function deliver(page: Page, wants: string, id: string) {
                 id,
                 transcript,
                 wants,
+                links,
                 nickname: "",
               },
               location.origin,
@@ -68,7 +78,7 @@ async function deliver(page: Page, wants: string, id: string) {
         window.addEventListener("message", receive);
         send();
       }),
-    { transcript: POSTS, wants, id },
+    { transcript, wants, id, links },
   );
 }
 
@@ -352,4 +362,34 @@ test("the last Cosmo inventory reloads on the next visit", async ({ page }) => {
     page.getByRole("button", { name: "Change Cosmo" }),
   ).toBeVisible();
   expect(loads).toBe(2);
+});
+
+test("copies every listed trader's Discord link, across result pages", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Eight matching traders is two pages of results; the last has no link.
+  const traders = Array.from({ length: 8 }, (_, i) => ({
+    author: `trader${i}`,
+    body: `HAVE\nSeoYeon CC34${i}\nWANT\nXinyu CC101`,
+    link: `https://discord.com/channels/968385909730971668/1014037515931504660/158548143151645498${i}`,
+  }));
+  const linked = traders.slice(0, 7);
+  await openDesk(page, "Xinyu CC101");
+  await deliver(page, "", "links", {
+    transcript: traders
+      .map(({ author, body }, i) => `${author} — 3:4${i} PM\n${body}`)
+      .join("\n"),
+    links: Object.fromEntries(
+      linked.map(({ author, body, link }) => [messageKey(author, body), link]),
+    ),
+  });
+  await expect(page.getByTestId("trader-result")).toHaveCount(6);
+
+  await page.getByRole("button", { name: "Copy all 7 Discord links" }).click();
+  await expect(page.getByText("Copied 7 Discord links.")).toBeVisible();
+  await expect(page.getByText("1 of 8 posts have no link.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.split("\n").sort()).toEqual(linked.map(({ link }) => link));
 });
