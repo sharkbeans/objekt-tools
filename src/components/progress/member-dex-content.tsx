@@ -65,6 +65,7 @@ import type {
   ProgressMemberResponse,
   ProgressMemberTradabilityResponse,
 } from "@/lib/progress/types";
+import { isReprint } from "@/lib/reprint";
 import { sectionAbsoluteUrl, sectionHref } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { GridSection } from "./grid-section";
@@ -90,6 +91,7 @@ interface StoredSelection {
   dexActiveSeasons?: string[];
   dexActiveEditions?: Edition[];
   perRow?: number;
+  showReprints?: boolean;
   gridActiveSeasons?: string[];
   gridActiveEditions?: Edition[];
 }
@@ -542,6 +544,8 @@ export function MemberDexContent({
   );
   const [unownedOnly, setUnownedOnly] = useState(false);
   const [ownedOnly, setOwnedOnly] = useState(false);
+  // Reprints (RS) never count towards progress; this only hides their cards.
+  const [showReprints, setShowReprints] = useState(true);
   // Objekts per row: 5 on desktop, 3 on mobile (set after mount to avoid a
   // hydration mismatch). User can override via the dropdown.
   const [perRow, setPerRow] = useState(5);
@@ -572,6 +576,7 @@ export function MemberDexContent({
     setSelectionRestored(false);
     setUnownedOnly(false);
     setOwnedOnly(false);
+    setShowReprints(true);
     try {
       const stableKey = progressSelectionStorageKey(address, member);
       const legacyKey = `collection-selection:${nickname.toLowerCase()}:${member.toLowerCase()}`;
@@ -591,6 +596,7 @@ export function MemberDexContent({
         if (stored.dexActiveEditions)
           setDexActiveEditions(stored.dexActiveEditions);
         if (stored.perRow != null) setPerRow(stored.perRow);
+        if (stored.showReprints != null) setShowReprints(stored.showReprints);
         if (stored.gridActiveSeasons && !initialUrlSeason) {
           setGridActiveSeasons(stored.gridActiveSeasons);
           setGridSeasonInitialized(true);
@@ -613,6 +619,7 @@ export function MemberDexContent({
       dexActiveSeasons,
       dexActiveEditions,
       perRow,
+      showReprints,
       gridActiveSeasons,
       gridActiveEditions,
     };
@@ -628,6 +635,7 @@ export function MemberDexContent({
     dexActiveSeasons,
     dexActiveEditions,
     perRow,
+    showReprints,
     gridActiveSeasons,
     gridActiveEditions,
   ]);
@@ -783,11 +791,14 @@ export function MemberDexContent({
     });
   }, [searchParams, pathname, router]);
 
-  // Base filter: class + season + edition (used for accurate totals). Empty
+  const hasReprints = useMemo(() => data.collections.some(isReprint), [data]);
+
+  // Base filter: class + season + edition + reprints. Empty
   // arrays mean "all".
   const baseFiltered = useMemo(() => {
     return data.collections.filter(
       (c) =>
+        (showReprints || !isReprint(c)) &&
         (dexActiveClasses.length === 0 || dexActiveClasses.includes(c.class)) &&
         (dexActiveSeasons.length === 0 ||
           dexActiveSeasons.includes(c.season)) &&
@@ -798,6 +809,7 @@ export function MemberDexContent({
     );
   }, [
     data,
+    showReprints,
     dexActiveClasses,
     dexActiveSeasons,
     dexActiveEditions,
@@ -890,6 +902,7 @@ export function MemberDexContent({
     setDexActiveEditions([]);
     setUnownedOnly(false);
     setOwnedOnly(false);
+    setShowReprints(true);
   }, []);
 
   const resetGridFilters = useCallback(() => {
@@ -1139,6 +1152,16 @@ export function MemberDexContent({
             }}
           />
         </div>
+        {hasReprints && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Show reprints</span>
+            <Switch
+              aria-label="Show reprints"
+              checked={showReprints}
+              onCheckedChange={setShowReprints}
+            />
+          </div>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5">
