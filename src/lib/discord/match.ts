@@ -35,15 +35,9 @@ export function objektKey(item: ObjektKeyParts): string | null {
 }
 
 /**
- * The wants a card answers, by key. A plain "A101" is answered by the original
- * or its reprint, while "A101RS" asks for the reprint alone. So a reprint
- * answers two wants and an original one.
+ * The cards that answer a want, by key. A plain "A101" takes the original or
+ * its reprint, while "A101RS" asks for the reprint alone.
  */
-export function wantKeysAnsweredBy(cardKey: string): string[] {
-  return cardKey.endsWith("rs") ? [cardKey, cardKey.slice(0, -2)] : [cardKey];
-}
-
-/** The cards that answer a want, by key: `wantKeysAnsweredBy` the other way. */
 export function cardKeysAnswering(wantKey: string): string[] {
   return wantKey.endsWith("rs") ? [wantKey] : [wantKey, `${wantKey}rs`];
 }

@@ -1,5 +1,4 @@
 import {
-  cardKeysAnswering,
   indexOwned,
   matchTranscript,
   objektKey,
@@ -342,7 +341,7 @@ function update(settings: Record<string, unknown>) {
     const keys = new Set<string>();
     for (const item of parseOffering(String(settings.wants ?? ""))) {
       const key = objektKey(item);
-      if (key) for (const card of cardKeysAnswering(key)) keys.add(card);
+      if (key) keys.add(key);
     }
     wantedKeys = keys;
   }

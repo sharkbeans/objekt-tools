@@ -5,7 +5,6 @@ import {
   indexOwned,
   matchTranscript,
   objektKey,
-  wantKeysAnsweredBy,
 } from "@/lib/discord/match";
 import { extractPricing } from "@/lib/discord/price";
 import { extractRemarks } from "@/lib/discord/remarks";
@@ -184,8 +183,6 @@ describe("matching", () => {
     const rs = key("SeoYeon A101RS") as string;
     assert.deepEqual(cardKeysAnswering(og), [og, rs]);
     assert.deepEqual(cardKeysAnswering(rs), [rs]);
-    assert.deepEqual(wantKeysAnsweredBy(rs), [rs, og]);
-    assert.deepEqual(wantKeysAnsweredBy(og), [og]);
     const post = parsePastedTrade("HAVE\nSeoYeon A101RS");
     const found = (want: string) =>
       matchTranscript(
