@@ -31,6 +31,7 @@ import {
 } from "@/lib/objekt-search";
 import { fetchOwnedObjekts } from "@/lib/objekt-top-api";
 import { isReprint } from "@/lib/reprint";
+import { reprintSearchCondition } from "@/lib/reprint-sql";
 import { createServerCache } from "@/lib/server-cache";
 
 // Every read keyed by an owner address goes to the remote indexer first and,
@@ -697,6 +698,9 @@ function buildInventorySearchTerm(term: string): SQL {
     }
     return and(...conditions) as SQL;
   }
+
+  const reprint = reprintSearchCondition(term);
+  if (reprint) return reprint;
 
   const classShortcut = term.match(/^([a-z])co$/i);
   if (classShortcut) {

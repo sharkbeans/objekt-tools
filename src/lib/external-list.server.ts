@@ -5,7 +5,7 @@ import {
   parseExternalListLink,
 } from "@/lib/external-list";
 import { isRateLimited } from "@/lib/rate-limit";
-import { stripVariantSuffix, variantLetter } from "@/lib/reprint";
+import { collectionCode, variantLetter } from "@/lib/reprint";
 import { createServerCache } from "@/lib/server-cache";
 
 const FETCH_TIMEOUT_MS = 12_000;
@@ -130,7 +130,11 @@ export function normalizeExternalListItem(
   const member = string(entry.member);
   const season = string(entry.season);
   const rawNo = string(entry.collectionNo);
-  const code = rawNo ? stripVariantSuffix(rawNo) : "";
+  // A reprint may carry its RS in the id or slug alone.
+  const id = [string(entry.collectionId), string(entry.slug)].join(" ");
+  const code = rawNo
+    ? collectionCode({ collectionNo: rawNo, collectionId: id.trim() })
+    : "";
   if (!member || !season || !rawNo || !/^\d{3}(?:RS)?$/.test(code)) return null;
   const letter = variantLetter(rawNo);
 
@@ -305,6 +309,8 @@ export function parseApolloListHtml(html: string): {
         member: apolloField(chunk, "member"),
         season: apolloField(chunk, "season"),
         collectionNo: apolloField(chunk, "collectionNo"),
+        collectionId: apolloField(chunk, "collectionId"),
+        slug: apolloField(chunk, "slug"),
         onOffline: apolloField(chunk, "onOffline"),
         thumbnailImage: apolloField(chunk, "thumbnailImage"),
         frontImage: apolloField(chunk, "frontImage"),

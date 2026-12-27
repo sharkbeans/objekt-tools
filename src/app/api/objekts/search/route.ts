@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { mirror } from "@/lib/db/indexer-mirror";
 import { collections } from "@/lib/db/indexer-schema";
 import { resolveObjektMemberAlias } from "@/lib/objekt-search";
+import { reprintSearchCondition } from "@/lib/reprint-sql";
 import { createServerCache } from "@/lib/server-cache";
 
 export const dynamic = "force-dynamic";
@@ -70,13 +71,14 @@ export async function GET(request: NextRequest) {
     const pattern = `%${q}%`;
     const memberAlias = resolveObjektMemberAlias(q);
     conditions.push(
-      or(
-        ilike(collections.member, pattern),
-        ...(memberAlias ? [eq(collections.member, memberAlias)] : []),
-        ilike(collections.collectionId, pattern),
-        ilike(collections.season, pattern),
-        ilike(collections.collectionNo, pattern),
-      ) as SQL,
+      reprintSearchCondition(q) ??
+        (or(
+          ilike(collections.member, pattern),
+          ...(memberAlias ? [eq(collections.member, memberAlias)] : []),
+          ilike(collections.collectionId, pattern),
+          ilike(collections.season, pattern),
+          ilike(collections.collectionNo, pattern),
+        ) as SQL),
     );
   }
 
@@ -109,7 +111,7 @@ export async function GET(request: NextRequest) {
   }
 
   const rows = await searchCache.getCached(
-    `objekts:search:v2:${normalizeCacheKey(params)}`,
+    `objekts:search:v3:${normalizeCacheKey(params)}`,
     5 * 60_000,
     () =>
       mirror

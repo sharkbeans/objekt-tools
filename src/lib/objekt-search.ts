@@ -1,5 +1,10 @@
 import { membersByArtist, shortformMembers } from "@/lib/filters";
-import { collectionCode, isReprint, slotNumber } from "@/lib/reprint";
+import {
+  collectionCode,
+  isReprint,
+  matchesReprintTerm,
+  slotNumber,
+} from "@/lib/reprint";
 
 export type ObjektSearchItem = {
   collectionId: string;
@@ -166,6 +171,22 @@ export function objektSearchTermMatches(
   }
 
   if (tags.some((value) => value === normalizedKeyword)) return true;
+  // "101zrs", or "a101zrs" with its season, whatever the number looks like.
+  const code = normalizedKeyword.match(/^([a-z]*)(\d{3}.*)$/);
+  if (
+    code &&
+    item.collectionNo &&
+    (!code[1] ||
+      (item.season &&
+        code[1] ===
+          item.season
+            .charAt(0)
+            .toLowerCase()
+            .repeat(Number(item.season.slice(-2))))) &&
+    matchesReprintTerm(code[2], { ...item, collectionNo: item.collectionNo })
+  ) {
+    return true;
+  }
   if (!options.fuzzy) return false;
 
   return [

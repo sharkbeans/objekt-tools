@@ -1,6 +1,6 @@
 import type { TranscriptMessage } from "@/lib/discord/transcript";
 import { type ParsedItem, parsePastedTrade } from "@/lib/paste-parser";
-import { stripVariantSuffix } from "@/lib/season-prefix";
+import { collectionCode } from "@/lib/reprint";
 
 /**
  * Cross-references pasted Discord trade lists against the viewer's own on-chain
@@ -22,6 +22,8 @@ export type ObjektKeyParts = {
   member?: string | null;
   season?: string | null;
   collectionNo?: string | null;
+  /** Where known: a reprint may carry its RS only here. */
+  collectionId?: string | null;
 };
 
 /** Normalised identity for an objekt collection. A/Z twins collapse together. */
@@ -30,7 +32,10 @@ export function objektKey(item: ObjektKeyParts): string | null {
   return [
     item.member.toLowerCase(),
     item.season.toLowerCase(),
-    stripVariantSuffix(item.collectionNo).toLowerCase(),
+    collectionCode({
+      collectionNo: item.collectionNo,
+      collectionId: item.collectionId,
+    }).toLowerCase(),
   ].join("|");
 }
 

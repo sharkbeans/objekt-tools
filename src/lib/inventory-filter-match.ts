@@ -4,6 +4,7 @@ import {
   parseObjektSearchGroups,
   resolveObjektMemberAlias,
 } from "@/lib/objekt-search";
+import { matchesReprintTerm, parseReprintTerm } from "@/lib/reprint";
 
 // The inventory search and filters, evaluated in memory. This is the same
 // predicate buildInventoryConditions() in indexer-owned-objekts.ts builds as
@@ -166,6 +167,8 @@ function compileSearchTerm(term: string): RowTest {
       return true;
     };
   }
+
+  if (parseReprintTerm(term)) return (row) => matchesReprintTerm(term, row);
 
   const classShortcut = term.match(/^([a-z])co$/i);
   if (classShortcut) {

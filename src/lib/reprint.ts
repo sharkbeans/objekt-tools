@@ -5,14 +5,18 @@
  * grid slot, and any grid holding one pays out an RS Special.
  *
  * Written before the first one was minted, so how Cosmo spells them is not
- * known. Everything that needs to know goes through this file: "101RS",
- * "101ZRS", "101RSZ" and "101Z-RS" are all read, and so is a plain "101Z"
- * whose collectionId carries the RS instead. The rest of the app only sees the
+ * known. Word is that they stay Z collections with an RS mark added. Everything
+ * that needs to know goes through this file: "101RS", "101ZRS", "101RSZ",
+ * "101Z-RS" and "101Z (RS)" are all read, and so is a plain "101Z" whose
+ * collectionId carries the RS instead. The rest of the app only sees the
  * canonical code, "101" or "101RS".
  */
 
-const REPRINT_NO = /^(\d{3})([AZ]?)[\s_-]?RS([AZ]?)$/i;
-const REPRINT_ID = /(?:^|[\s_-])RS(?=$|[\s_-])|\d{3}[AZ]?RS[AZ]?$/i;
+const REPRINT_NO = /^(\d{3})([AZ]?)[\s_-]*[([]?RS[)\]]?([AZ]?)$/i;
+/** The RS in a collectionId. Also run by Postgres, so keep to what both read. */
+export const REPRINT_MARK =
+  "(^|[^A-Za-z0-9])RS($|[^A-Za-z0-9])|[0-9]{3}[AZ]?RS[AZ]?$";
+const REPRINT_ID = new RegExp(REPRINT_MARK, "i");
 
 type CollectionRef = {
   collectionNo?: string | null;
@@ -55,6 +59,27 @@ export function collectionCode(
 ): string {
   const code = stripVariantSuffix(item.collectionNo);
   return isReprint(item) && !code.endsWith("RS") ? `${code}RS` : code;
+}
+
+/** A searched code naming a reprint, "101RS" or "101ZRS"; null for others. */
+export function parseReprintTerm(
+  term: string,
+): { number: string; letter: string } | null {
+  if (!REPRINT_NO.test(term.trim())) return null;
+  return { number: slotNumber(term), letter: variantLetter(term) };
+}
+
+/** Whether a searched code names this reprint, however it is spelled. */
+export function matchesReprintTerm(
+  term: string,
+  item: CollectionRef & { collectionNo: string },
+): boolean {
+  const wanted = parseReprintTerm(term);
+  return (
+    wanted !== null &&
+    isReprint(item) &&
+    item.collectionNo.toLowerCase().startsWith(wanted.number + wanted.letter)
+  );
 }
 
 // A code or a range of them, then anything said about its copies.

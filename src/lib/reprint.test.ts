@@ -6,6 +6,7 @@ import { extractRemarks } from "@/lib/discord/remarks";
 import { getCollectionEdition } from "@/lib/edition";
 import { normalizeExternalListItem } from "@/lib/external-list.server";
 import { getOnOffline } from "@/lib/filter-utils";
+import { matchesInventoryFilters } from "@/lib/inventory-filter-match";
 import { formatShortLabel } from "@/lib/objekt-label";
 import { objektMatchesSearch } from "@/lib/objekt-search";
 import { parsePastedTrade } from "@/lib/paste-parser";
@@ -33,6 +34,9 @@ const SPELLINGS = [
   { collectionNo: "101ZRS", collectionId: "atom01-seoyeon-101zrs" },
   { collectionNo: "101RSZ", collectionId: "atom01-seoyeon-101rsz" },
   { collectionNo: "101Z-RS", collectionId: "atom01-seoyeon-101z-rs" },
+  { collectionNo: "101Z RS", collectionId: "Atom01 SeoYeon 101Z RS" },
+  { collectionNo: "101Z (RS)", collectionId: "Atom01 SeoYeon 101Z (RS)" },
+  { collectionNo: "101Z", collectionId: "Atom01 SeoYeon 101Z (RS)" },
   { collectionNo: "101Z", collectionId: "atom01-seoyeon-101z-rs" },
   { collectionNo: "101Z", collectionId: "atom01-rs-seoyeon-101z" },
 ];
@@ -173,6 +177,17 @@ describe("matching", () => {
     );
   });
 
+  it("tells an owned reprint from the original by its id alone", () => {
+    for (const row of SPELLINGS) {
+      const owned = { member: "SeoYeon", season: "Atom01", ...row };
+      assert.equal(objektKey(owned), key("SeoYeon A101RS"), row.collectionId);
+    }
+    assert.equal(
+      objektKey({ member: "SeoYeon", season: "Atom01", ...ORIGINAL }),
+      key("SeoYeon A101"),
+    );
+  });
+
   it("files prices and remarks under the reprint", () => {
     const rs = key("SeoYeon A101RS") as string;
     const og = key("SeoYeon A101") as string;
@@ -191,6 +206,19 @@ describe("matching", () => {
       collectionNo: "101RS",
     });
     assert.equal(item?.collectionNo, "101RS");
+    const bySlug = normalizeExternalListItem({
+      member: "SeoYeon",
+      season: "Atom01",
+      collectionNo: "101Z",
+      slug: "atom01-seoyeon-101z-rs",
+    });
+    assert.equal(bySlug?.collectionNo, "101RS");
+    const original = normalizeExternalListItem({
+      member: "SeoYeon",
+      season: "Atom01",
+      ...ORIGINAL,
+    });
+    assert.equal(original?.collectionNo, "101");
   });
 });
 
@@ -203,12 +231,33 @@ describe("searching", () => {
     artist: "tripleS",
   });
 
+  it("finds an owned reprint in the inventory by its code", () => {
+    const find = (row: (typeof SPELLINGS)[number], query: string) =>
+      matchesInventoryFilters(
+        { ...card(row), onOffline: "online", serial: 1 },
+        { query },
+      );
+    for (const row of SPELLINGS) {
+      assert.equal(find(row, "101RS"), true, row.collectionId);
+      assert.equal(find(row, "102RS"), false, row.collectionId);
+      assert.equal(find(row, "!101RS"), false, row.collectionId);
+    }
+    assert.equal(find(ORIGINAL, "101RS"), false);
+    assert.equal(find(ORIGINAL, "101Z"), true);
+  });
+
   it("finds both by number and the reprint alone by its code", () => {
     for (const row of SPELLINGS) {
       const rs = card(row);
       assert.equal(objektMatchesSearch(rs, "a101"), true, row.collectionId);
       assert.equal(objektMatchesSearch(rs, "a101rs"), true, row.collectionId);
     }
+    for (const row of SPELLINGS.filter((s) => /^101Z/.test(s.collectionNo))) {
+      const rs = card(row);
+      assert.equal(objektMatchesSearch(rs, "a101zrs"), true, row.collectionId);
+      assert.equal(objektMatchesSearch(rs, "b101zrs"), false, row.collectionId);
+    }
+    assert.equal(objektMatchesSearch(card(ORIGINAL), "a101zrs"), false);
     assert.equal(objektMatchesSearch(card(ORIGINAL), "a101"), true);
     assert.equal(objektMatchesSearch(card(ORIGINAL), "a101rs"), false);
   });
