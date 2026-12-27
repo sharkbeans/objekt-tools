@@ -13,6 +13,7 @@ import {
   objektSearchTermMatches,
 } from "@/lib/objekt-search";
 import { membersByArtist, type ValidArtist } from "./filters";
+import { isReprint, variantLetter } from "./reprint";
 
 // ============================================================
 // Types
@@ -84,7 +85,10 @@ export function searchFilter(
 
 export function getOnOffline(item: TradeFilterItem): "online" | "offline" {
   if (item.collectionNo) {
-    return item.collectionNo.toLowerCase().endsWith("z") ? "offline" : "online";
+    // A reprint numbered without a letter is a web-shop objekt, as Z ones are.
+    const letter =
+      variantLetter(item.collectionNo) || (isReprint(item) ? "z" : "");
+    return letter === "z" ? "offline" : "online";
   }
   // Fall back to collectionId heuristic (offline IDs end with 'z')
   return item.collectionId.endsWith("z") ? "offline" : "online";

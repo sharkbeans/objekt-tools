@@ -1,5 +1,11 @@
 import type { ObjektEntry } from "@/lib/cosmo/types";
 import type { ParsedItem } from "@/lib/paste-parser";
+import {
+  collectionCode,
+  isReprint,
+  slotNumber,
+  variantLetter,
+} from "@/lib/reprint";
 
 export interface ResolvedPosterItem {
   parsed: ParsedItem;
@@ -53,7 +59,9 @@ export async function resolveForPoster(
       const first = group[0];
       const params = new URLSearchParams();
       params.append("season", first.season);
-      params.append("q", first.collectionNo);
+      // By number alone, so a reprint is found however its number is spelled;
+      // the exact match below tells it from the original.
+      params.append("q", slotNumber(first.collectionNo));
       if (first.member) params.append("member", first.member);
       // Don't filter by on_offline in the search — get all variants and pick the right one below
       const results = await searchObjekts(params);
@@ -71,12 +79,10 @@ export async function resolveForPoster(
 
     // Filter to exact collectionNo match; if onOffline was specified, require that variant
     const matches = results.filter((r) => {
-      const suffix = r.collectionNo.slice(-1).toLowerCase();
-      const digits = /[az]/.test(suffix)
-        ? r.collectionNo.slice(0, -1)
-        : r.collectionNo;
-      if (digits !== item.collectionNo) return false;
-      if (item.onOffline) {
+      if (collectionCode(r) !== item.collectionNo) return false;
+      const suffix = variantLetter(r.collectionNo);
+      // A reprint may carry no A/Z letter, so there is nothing to require.
+      if (item.onOffline && (suffix || !isReprint(r))) {
         const rOnOffline =
           suffix === "a" ? "online" : suffix === "z" ? "offline" : null;
         return rOnOffline === item.onOffline;

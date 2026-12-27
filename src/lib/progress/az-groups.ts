@@ -1,3 +1,5 @@
+import { collectionCode, variantLetter } from "@/lib/reprint";
+
 /**
  * A/Z dedup: collectionNo like "101A" and "101Z" are the same physical card
  * issued in two forms (A is the offline/physical twin, Z the online one).
@@ -10,11 +12,14 @@
  * and the season/class/onOffline a rollup buckets by). Reading ownership off
  * the representative while counting the whole catalog as deduped totals is
  * what once let a wallet report 535/500.
+ *
+ * A reprint ("101RS") is a card of its own, never a twin of the original.
  */
 
 type AzVariant = {
   collectionNo: string;
   season: string;
+  collectionId?: string;
 };
 
 export type AzGroup<T> = {
@@ -25,39 +30,28 @@ export type AzGroup<T> = {
 };
 
 function azGroupKey(collection: AzVariant): string {
-  const noUpper = collection.collectionNo.toUpperCase();
-  const base =
-    noUpper.endsWith("A") || noUpper.endsWith("Z")
-      ? noUpper.slice(0, -1)
-      : noUpper;
-  return `${collection.season}::${base}`;
+  return `${collection.season}::${collectionCode(collection).toUpperCase()}`;
 }
+
+// Which row stands for the group: no letter, then Z, then A.
+const PREFERENCE = ["", "z", "a"];
 
 export function groupAzVariants<T extends AzVariant>(
   rows: readonly T[],
 ): AzGroup<T>[] {
-  const groups = new Map<string, { a?: T; z?: T; other?: T }>();
-
+  const groups = new Map<string, T[]>();
   for (const row of rows) {
     const key = azGroupKey(row);
-    const noUpper = row.collectionNo.toUpperCase();
-    const entry = groups.get(key) ?? {};
-    if (noUpper.endsWith("Z")) entry.z = row;
-    else if (noUpper.endsWith("A")) entry.a = row;
-    else entry.other = row;
-    groups.set(key, entry);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
   }
 
-  const result: AzGroup<T>[] = [];
-  for (const entry of groups.values()) {
-    const representative = entry.other ?? entry.z ?? entry.a;
-    if (!representative) continue;
-    result.push({
-      representative,
-      variants: [entry.other, entry.z, entry.a].filter(
-        (variant): variant is T => variant !== undefined,
-      ),
-    });
-  }
-  return result;
+  const rank = (row: T) => PREFERENCE.indexOf(variantLetter(row.collectionNo));
+  return [...groups.values()].map((group) => {
+    // Every row is kept, even two with the same letter: dropping one would
+    // drop the copies owned of it.
+    const variants = [...group].sort((a, b) => rank(a) - rank(b));
+    return { representative: variants[0], variants };
+  });
 }

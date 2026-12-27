@@ -1,3 +1,4 @@
+import { collectionCode } from "@/lib/reprint";
 import { getSeasonPrefix } from "@/lib/season-prefix";
 
 export type ObjektLabelItem = {
@@ -19,22 +20,20 @@ export function anyWantLabel(item: ObjektLabelItem): string {
   return "Any";
 }
 
-/** Compact label: "SeoYeon A108" — strip trailing type char (Z/A). */
+/** Compact label: "SeoYeon A108", or "SeoYeon A108RS" for a reprint. */
 export function formatShortLabel(item: ObjektLabelItem): string {
   if (item.collectionNo && item.member) {
     const prefix = getSeasonPrefix(item.season);
-    const num = item.collectionNo.replace(/[A-Za-z]$/, "");
-    return `${item.member} ${prefix}${num}`;
+    return `${item.member} ${prefix}${collectionCode({ ...item, collectionNo: item.collectionNo })}`;
   }
   return item.collectionId;
 }
 
-/** Tight label: "A108" without the member name. */
+/** Tight label: "A108" or "A108RS", without the member name. */
 export function formatSeasonNumberLabel(item: ObjektLabelItem): string {
   if (item.collectionNo) {
     const prefix = getSeasonPrefix(item.season);
-    const num = item.collectionNo.replace(/[A-Za-z]$/, "");
-    return `${prefix}${num}`;
+    return `${prefix}${collectionCode({ ...item, collectionNo: item.collectionNo })}`;
   }
   return item.collectionId;
 }

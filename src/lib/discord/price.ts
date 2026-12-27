@@ -1,4 +1,5 @@
 import { objektKey } from "@/lib/discord/match";
+import { normalizeReprints } from "@/lib/reprint";
 import { seasonPrefixMap } from "@/lib/season-prefix";
 
 /**
@@ -56,7 +57,7 @@ export interface PostPricing {
   payment: string[];
 }
 
-const COLLECTION_TOKEN = /^[A-Za-z]{0,3}\d{3}[azAZ]?$/;
+const COLLECTION_TOKEN = /^[A-Za-z]{0,3}\d{3}[azAZ]?(?:RS)?$/i;
 // The bare-number form is guarded so the "337" of "CC337 $5.5" is not a price.
 const PRICE =
   /(?:\$\s*(\d+(?:[.,]\d+)?))|(?:(?<![A-Za-z\d])(\d+(?:[.,]\d+)?)\s*\$)/g;
@@ -123,14 +124,14 @@ function codesOnLine(tokens: string[]): string[] {
     // objekts, and treating it as nameless made its price look like the
     // post's headline price.
     const range = t.match(
-      /^([A-Za-z]{0,3})(\d{3})[azAZ]?-([A-Za-z]{0,3})(\d{3})[azAZ]?$/,
+      /^([A-Za-z]{0,3})(\d{3})[azAZ]?(?:RS)?-([A-Za-z]{0,3})(\d{3})[azAZ]?(RS)?$/,
     );
     if (!range) continue;
     const prefix = range[1] || range[3];
     const from = Number.parseInt(range[2], 10);
     const to = Number.parseInt(range[4], 10);
     if (to < from || to - from > 40) continue;
-    for (let n = from; n <= to; n++) out.push(`${prefix}${n}`);
+    for (let n = from; n <= to; n++) out.push(`${prefix}${n}${range[5] ?? ""}`);
   }
   return out;
 }
@@ -163,7 +164,7 @@ export function extractPricing(
 
   let lastMember: string | null = null;
   for (const raw of body.split("\n")) {
-    const line = normalizeWidth(raw.trim());
+    const line = normalizeReprints(normalizeWidth(raw.trim()));
     if (!line || line.startsWith("http")) continue;
 
     // Which side of the post are we on? A price under WANT is what they will
@@ -217,7 +218,7 @@ export function extractPricing(
 
     for (const code of codes) {
       const cleaned = code.replace(/[.,:;()]+$/, "");
-      const match = cleaned.match(/^([A-Za-z]{0,3})(\d{3})([azAZ]?)$/);
+      const match = cleaned.match(/^([A-Za-z]{0,3})(\d{3})([azAZ]?(?:RS)?)$/);
       if (!match) continue;
       const season = seasonPrefixMap[match[1].toUpperCase()];
       if (!season) continue;

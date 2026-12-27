@@ -107,7 +107,7 @@ function dedupeChips(chips: ObjektSearchShortcutChip[]) {
 }
 
 function parseCompactSeasonToken(token: string) {
-  const match = token.match(/^([a-z]+)(\d{3}[a-z]?)$/i);
+  const match = token.match(/^([a-z]+)(\d{3}(?:[a-z]|[az]?rs)?)$/i);
   if (!match) return null;
 
   const [, prefix = "", collectionNo = ""] = match;
@@ -121,7 +121,7 @@ function parseCompactSeasonToken(token: string) {
 }
 
 function parseCollectionToken(token: string) {
-  return /^\d{3}[az]?$/i.test(token) ? token.toUpperCase() : null;
+  return /^\d{3}[az]?(?:rs)?$/i.test(token) ? token.toUpperCase() : null;
 }
 
 function parseSeasonOnlyToken(token: string) {

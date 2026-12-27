@@ -13,6 +13,7 @@ import {
 } from "@/lib/objekt-identity";
 import { makePosterItem } from "@/lib/poster/poster-item";
 import { getNumberGroupKey } from "@/lib/poster/poster-item-grouping";
+import { collectionCode } from "@/lib/reprint";
 import { getSeasonPrefix } from "@/lib/season-prefix";
 import { cn } from "@/lib/utils";
 
@@ -267,7 +268,7 @@ export function ObjektGridPicker({
                   {entry.member}
                   <br />
                   {getSeasonPrefix(entry.season)}
-                  {entry.collectionNo.replace(/[A-Za-z]$/, "")}
+                  {collectionCode(entry)}
                 </p>
               </div>
               {/* Serial badge for owned */}

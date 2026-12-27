@@ -1,4 +1,5 @@
 import { membersByArtist, shortformMembers } from "@/lib/filters";
+import { collectionCode, isReprint, slotNumber } from "@/lib/reprint";
 
 export type ObjektSearchItem = {
   collectionId: string;
@@ -43,13 +44,24 @@ export function makeObjektSearchTags(item: ObjektSearchItem): string[] {
   const seasonCode = season.charAt(0);
   const seasonNumber = season.slice(-2);
   const seasonCodeRepeated = seasonCode.repeat(Number(seasonNumber));
-  const collectionNoSliced = collectionNo.slice(0, -1);
+  // A reprint answers to its number too: "a101" lists it beside the original,
+  // "a101rs" finds it alone.
+  const reprint = isReprint(item);
+  const collectionNoSliced = reprint
+    ? slotNumber(collectionNo)
+    : collectionNo.slice(0, -1);
+  const reprintCode = reprint
+    ? collectionCode({ ...item, collectionNo })
+    : null;
   const artist = item.artist;
 
   return [
     ...getMemberShortKeys(member),
     ...(artist ? [artist] : []),
     collectionNo,
+    ...(reprintCode
+      ? ["rs", reprintCode, `${seasonCodeRepeated}${reprintCode}`]
+      : []),
     ...(artist !== "idntt"
       ? [
           `${seasonCodeRepeated}${collectionNo}`,

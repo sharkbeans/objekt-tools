@@ -140,7 +140,7 @@ import {
 } from "@/lib/match/transcript-store";
 import type { ParsedItem } from "@/lib/paste-parser";
 import { resolveForPoster } from "@/lib/poster/poster-resolver";
-import { stripVariantSuffix } from "@/lib/season-prefix";
+import { collectionCode } from "@/lib/reprint";
 import { sectionHref } from "@/lib/sections";
 import {
   CaptureButton,
@@ -831,7 +831,7 @@ export function MatchClient() {
           (item): ParsedItem => ({
             member: item.member,
             season: item.season,
-            collectionNo: stripVariantSuffix(item.collectionNo),
+            collectionNo: collectionCode(item),
             raw: item.collectionId,
           }),
         ),

@@ -27,6 +27,7 @@ function artistForMember(member: string): string {
 }
 
 export type GridMemberProgressCollection = {
+  collectionId: string;
   collectionNo: string;
   season: string;
   class: string;
@@ -88,12 +89,13 @@ async function loadBaseMemberProgress(
 
   const [allCollections, ownedCounts] = await Promise.all([
     getCached(
-      `og:progress:collections:v1:${member.toLowerCase()}`,
+      `og:progress:collections:v2:${member.toLowerCase()}`,
       10 * 60_000,
       () =>
         mirror
           .select({
             id: collections.id,
+            collectionId: collections.collectionId,
             collectionNo: collections.collectionNo,
             season: collections.season,
             class: collections.class,
@@ -122,6 +124,7 @@ async function loadBaseMemberProgress(
       return {
         id: c.id,
         variantIds,
+        collectionId: c.collectionId,
         collectionNo: c.collectionNo,
         season: c.season,
         class: c.class,

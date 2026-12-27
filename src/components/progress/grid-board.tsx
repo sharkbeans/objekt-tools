@@ -9,10 +9,13 @@ import { EDITION_LABELS } from "@/lib/edition";
 import {
   computeGriddable,
   computeHuntRows,
+  computeReprintGriddable,
+  foldGridSlots,
   formatSlotSerial,
   getGridSlots,
 } from "@/lib/grid-progress";
 import type { ProgressCollection } from "@/lib/progress/types";
+import { isReprint } from "@/lib/reprint";
 import { DexDetailDialog } from "./dex-detail-dialog";
 import { GridTradeDialog } from "./grid-trade-dialog";
 
@@ -30,11 +33,13 @@ interface Props {
 
 function FirstCell({
   collection,
+  label,
   displayCount,
   ownershipLoaded,
   onOpen,
 }: {
   collection: ProgressCollection;
+  label: string;
   displayCount: number;
   ownershipLoaded: boolean;
   onOpen: () => void;
@@ -66,7 +71,7 @@ function FirstCell({
         )}
       </div>
       <p className="truncate text-center text-[10px] leading-tight text-muted-foreground">
-        {formatSlotSerial(collection.collectionNo)}
+        {label}
       </p>
     </button>
   );
@@ -125,7 +130,7 @@ function RewardCell({
         />
       </div>
       <p className="truncate text-center text-[10px] leading-tight text-muted-foreground">
-        {formatSlotSerial(current.collectionNo)}
+        {formatSlotSerial(current)}
       </p>
     </button>
   );
@@ -147,8 +152,9 @@ export function GridBoard({
 
   if (firsts.length === 0) return null;
 
-  const slots = getGridSlots(edition);
-  const owned = firsts.filter((c) => c.ownedCount > 0).length;
+  const positions = getGridSlots(edition);
+  const slots = foldGridSlots(firsts);
+  const owned = slots.filter((slot) => slot.ownedCount > 0).length;
 
   // Gridding is a manual Cosmo action — owning all 8 FCOs doesn't mean the
   // grid was actually redeemed. `gridMintCount` on the reward SCOs is a
@@ -161,6 +167,9 @@ export function GridBoard({
   // the same way an unowned card does.
   const gridded = specials.reduce((sum, c) => sum + c.gridMintCount, 0);
   const griddable = computeGriddable(firsts, gridded);
+  // A grid holding any RS objekt pays out an RS Special, so say how many of
+  // the craftable ones would.
+  const reprintGriddable = computeReprintGriddable(firsts, specials);
   // Slots short of the next grid — the same ones the dialog pre-selects.
   const missing = computeHuntRows(firsts, gridded).filter(
     (r) => r.needed > 0,
@@ -172,9 +181,12 @@ export function GridBoard({
         <div className="flex items-baseline gap-2">
           <h4 className="text-base font-medium">{EDITION_LABELS[edition]}</h4>
           <span className="text-sm text-muted-foreground">
-            {ownershipLoaded ? owned : "—"}/{firsts.length}
+            {ownershipLoaded ? owned : "—"}/{slots.length}
             {ownershipLoaded && gridded > 0 && ` · ${gridded} grids`}
             {ownershipLoaded && griddable > 0 && ` · ${griddable} griddable`}
+            {ownershipLoaded &&
+              reprintGriddable > 0 &&
+              ` (${reprintGriddable} RS)`}
           </span>
         </div>
         {/* Filled, and naming the count: the way from "what am I missing" to
@@ -194,18 +206,26 @@ export function GridBoard({
         </Button>
       </div>
       <div className="grid w-full grid-cols-3 grid-rows-3 gap-2.5 lg:gap-3">
-        {firsts.slice(0, slots.length).map((c, i) => {
-          const [row, col] = slots[i];
+        {slots.slice(0, positions.length).map((slot, i) => {
+          const [row, col] = positions[i];
+          const { shown } = slot;
           const displayCount = viewConsumed
-            ? c.ownedCount
-            : c.ownedCount - gridded;
+            ? slot.ownedCount
+            : slot.ownedCount - gridded;
+          const alsoReprint =
+            !isReprint(shown) &&
+            slot.variants.some((c) => isReprint(c) && c.ownedCount > 0);
           return (
-            <div key={c.collectionId} style={{ gridRow: row, gridColumn: col }}>
+            <div
+              key={slot.collection.collectionId}
+              style={{ gridRow: row, gridColumn: col }}
+            >
               <FirstCell
-                collection={c}
+                collection={shown}
+                label={`${formatSlotSerial(shown)}${ownershipLoaded && alsoReprint ? " + RS" : ""}`}
                 displayCount={displayCount}
                 ownershipLoaded={ownershipLoaded}
-                onOpen={() => setActive(c)}
+                onOpen={() => setActive(shown)}
               />
             </div>
           );
