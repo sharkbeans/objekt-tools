@@ -36,6 +36,8 @@ export type MarketEntry = {
 export type SellerCheck = { sellers: number; sole: string | null };
 
 export type MarketListing = {
+  /** The copy's token id; null when it's a collection that's listed. */
+  objekt: string | null;
   list: string;
   seller: string;
   /** The list's currency, which its prices are in. */
@@ -50,6 +52,7 @@ export async function getListings(slug: string): Promise<MarketListing[]> {
       usdPrice: number | null;
       isQyop: boolean;
       currency: string | null;
+      objektId?: string | null;
       list?: {
         slug?: string | null;
         profile?: { address?: string | null } | null;
@@ -59,6 +62,7 @@ export async function getListings(slug: string): Promise<MarketListing[]> {
     `/market/${encodeURIComponent(slug)}/listings?sortBy=price&sortDir=asc&limit=100`,
   );
   return items.map((i) => ({
+    objekt: i.objektId ?? null,
     list: i.list?.slug ?? "",
     // Listings that can't be told apart count as one seller's.
     seller: i.list?.profile?.address?.toLowerCase() ?? i.list?.slug ?? "",

@@ -6,10 +6,13 @@
 
 import type { MarketEntry, SellerCheck } from "@/lib/inventory-market-api";
 import type { Ask } from "@/lib/market-asks";
+import type { SellerListing } from "@/lib/reprint-market";
 
 /** One objekt on a sale list. */
 export type SaleEntry = {
   slug: string;
+  /** Cosmo's name for the collection, "Atom01 SeoYeon 101Z". */
+  collectionId: string;
   objekt: string;
   /** In the list's currency; null for none, or "quote your own price". */
   price: number | null;
@@ -50,8 +53,9 @@ function csvRows(csv: string): string[][] {
 export function parseSaleList(list: string, csv: string): SaleEntry[] {
   const [header, ...rows] = csvRows(csv);
   const at = (name: string) => header?.indexOf(name) ?? -1;
-  const [slug, token, price, qyop] = [
+  const [slug, collection, token, price, qyop] = [
     at("collection_slug"),
+    at("collection_id"),
     at("token_id"),
     at("price"),
     at("is_qyop"),
@@ -64,6 +68,7 @@ export function parseSaleList(list: string, csv: string): SaleEntry[] {
       ? [
           {
             slug: row[slug],
+            collectionId: row[collection] ?? "",
             // Entries without a token (a collection, not a copy) are distinct.
             objekt: row[token] || `${list}:${i}`,
             price:
@@ -108,6 +113,8 @@ export type SellerScan = {
   sellers: Map<string, SellerCheck>;
   /** Every copy with a price on it. */
   asks: Ask[];
+  /** Everything on every list, priced or not. */
+  listings: SellerListing[];
   /** Sellers with a list that couldn't be read. */
   unread: Set<string>;
 };
@@ -250,6 +257,13 @@ export async function scanSellers({
     lists: current,
     sellers,
     asks: collectAsks(current, contents),
+    listings: [...current].flatMap(([list, { seller, currency }]) =>
+      (contents.get(list) ?? []).map((entry) => ({
+        ...entry,
+        seller,
+        currency,
+      })),
+    ),
     unread: new Set(
       [...current].flatMap(([list, { seller }]) =>
         contents.has(list) ? [] : [seller],

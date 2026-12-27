@@ -422,6 +422,17 @@ export default function InventoryValuePage() {
           originals, so neither changes what the other is worth.
         </p>
         <p>
+          Cosmo doesn&rsquo;t mark reprints, and objekt.top lists them together
+          with the originals. We tell them apart copy by copy, from how each was
+          minted, and give each their own floor, sellers and number of copies.
+          If you own both, they show as two cards, and reprints say RS. The
+          method comes from <Ext href="https://apollo.cafe">Apollo</Ext>.
+        </p>
+        <p>
+          Nobody recorded a separate price history, so on the chart reprints
+          count at today&rsquo;s price.
+        </p>
+        <p>
           Until enough reprints are listed to compare, one with only a seller or
           two isn&rsquo;t counted. It never borrows the original&rsquo;s price.
         </p>

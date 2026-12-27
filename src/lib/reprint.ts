@@ -9,6 +9,11 @@
  * "101ZRS", "101RSZ" and "101Z-RS" are all read, and so is a plain "101Z"
  * whose collectionId carries the RS instead. The rest of the app only sees the
  * canonical code, "101" or "101RS".
+ *
+ * They came out with no mark at all: a reprint is minted into the original's
+ * own collection, under the next serials. Which copies are reprints is worked
+ * out by our indexer (see reprint-decisions.server.ts), and whoever has asked
+ * it says so with `reprint`.
  */
 
 const REPRINT_NO = /^(\d{3})([AZ]?)[\s_-]?RS([AZ]?)$/i;
@@ -17,14 +22,29 @@ const REPRINT_ID = /(?:^|[\s_-])RS(?=$|[\s_-])|\d{3}[AZ]?RS[AZ]?$/i;
 type CollectionRef = {
   collectionNo?: string | null;
   collectionId?: string | null;
+  /** Set where the copies themselves have been told apart. */
+  reprint?: boolean;
 };
 
 export function isReprint(item: CollectionRef): boolean {
   return (
+    item.reprint === true ||
     REPRINT_NO.test(item.collectionNo?.trim() ?? "") ||
     REPRINT_ID.test(item.collectionId ?? "")
   );
 }
+
+/**
+ * One name for a collection's originals and another for its reprints, which
+ * share its slug and collectionId. Neither holds a "~", so it can't clash.
+ */
+export const editionKey = (id: string, reprint: boolean | undefined): string =>
+  reprint ? `${id}~rs` : id;
+
+export const fromEditionKey = (key: string) =>
+  key.endsWith("~rs")
+    ? { id: key.slice(0, -3), reprint: true }
+    : { id: key, reprint: false };
 
 /** "101Z" -> "101", "101ZRS" -> "101RS". Anything else is left as it is. */
 export function stripVariantSuffix(collectionNo: string): string {

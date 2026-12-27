@@ -94,8 +94,33 @@ original down, nor a dear original push a reprint up.
 Until enough reprints have a floor, a reprint has no expected price. With under
 3 sellers it then shows as not counted, rather than at the original's price.
 
-`lib/reprint.ts` says what is a reprint. It was written before the first was
-minted, so check it, and objekt.top's slugs, once they're out.
+**Telling them apart.** A reprint is minted into the original's own collection
+under the next serials, and nothing Cosmo publishes marks it. So neither the
+collection nor objekt.top can say; only the copy's token id can. Our Base
+indexer decides each one as it's minted (table `reprint_decision`, by the rule
+[Apollo](https://github.com/teamreflex/cosmo-web) found: a bought objekt comes
+with COMO, a spun one doesn't and goes by what was spun).
+`reprint-decisions.server.ts` reads it.
+
+A wallet with both then has two rows for the collection, and `reprint-market.ts`
+splits the market the same way:
+
+- **Floor, listings and sellers** come from reading the sale lists, which name
+  each copy. For a reprinted collection they're up to 6 hours old, not 30
+  minutes. Until the first read after a collection is reprinted, originals keep
+  the shared floor and reprints have none.
+- **Minted:** reprints are counted in our indexer, and originals are
+  objekt.top's count less those.
+- **History** can't be split: from 2026-12-27 a day's floor is whichever was
+  cheaper. Originals use the days before that and today's own floor, and
+  reprints today's only, so a reprint is flat on the chart.
+- **In code** a collection's reprints go by `editionKey(slug, true)`, its slug
+  with "~rs" on the end.
+
+An indexer without the table can't tell, so there every copy is priced as an
+original, off the shared floor. That's so while reads fail over to the secondary
+indexer, and until ours is updated. A copy minted minutes ago also counts as an
+original until it's decided.
 
 ### Premiers
 
@@ -470,7 +495,7 @@ Top to bottom:
 | Tiles | Objekts counted, duplicates, top 10, not counted |
 | Most valuable, Biggest moves | One copy's price, never × copies owned |
 | By member, By season | Totals |
-| All objekts | Every collection with its price, searchable and filterable. Reprints are marked RS, and with any owned there's an Edition filter |
+| All objekts | Every collection with its price, searchable and filterable. Reprints are marked RS and have a card of their own, and with any owned there's an Edition filter |
 | Not counted | Anything with nothing similar to go by |
 
 **Activity groups**
@@ -521,10 +546,12 @@ listings are public.
 | `src/lib/inventory-pricing.ts` | **How prices work.** No network, tests beside it |
 | `src/lib/inventory-value.ts` | Values a wallet, builds the chart |
 | `src/lib/market-sellers.ts`, `.server.ts` | Counting sellers |
+| `src/lib/reprint-decisions.server.ts` | Which copies are reprints |
+| `src/lib/reprint-market.ts` | Splits the market into originals and reprints |
 | `src/lib/market-asks.ts`, `.server.ts` | Likely sales |
 | `src/lib/inventory-market-api.ts` | Requests to objekt.top |
 | `src/lib/inventory-value-rate-limit.ts` | Request limits |
-| `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=`, `GET rates`, `PUT privacy` hides your own value |
+| `src/app/api/inventory-value/` | `GET ?nickname=` values a wallet, `POST history`, `GET detail?slug=[&reprint=1]`, `GET rates`, `PUT privacy` hides your own value |
 | `src/components/inventory-value/` | The page. `value-tab.tsx` → `portfolio.tsx` → `binder.tsx`, `collection-dialog.tsx` |
 | `src/app/docs/inventory-value/page.tsx` | This doc for visitors, at `/docs/inventory-value` |
 | `src/lib/collection-embed.tsx` | Link previews: `/@nick` shows value and progress, `/@nick/value` and `/@nick/grids` one each |
@@ -552,6 +579,7 @@ As of 2026-12-11. Add a dated row when one changes.
 | Label the chart's 300 limit | Rather than scale the line up to the total |
 | Values are public unless hidden | People come to look collectors up. Hiding takes a linked account, so nobody can hide someone else's |
 | Reprints priced apart (2026-12-27) | They're another objekt with the same number. Better not counted for a few days than at the original's price |
+| Reprints told apart by token (2026-12-28) | They share the original's collection, slug and floor |
 | "Activity", not "volume" | Volume suggests sales, and we only see sellers |
 | No "not checked" label | It covered most of the value. Reading sale lists fixed it |
 
@@ -584,4 +612,9 @@ Don't redo these without a new reason.
 - **The chart leaves out objekts with no floor**, as they have no history.
 - **Ask objekt.top's owner** about the endpoints in section 6, and for the daily
   count of priced listings.
+- **A reprinted collection's history stops being recorded** on 2026-12-27, for
+  want of a split one. `market_ask` has each copy's asks, so it could be rebuilt
+  from those.
+- **objekt.top's own pages mix originals and reprints**, so their numbers differ
+  from ours. If it starts telling them apart, use that instead.
 - Likely sales need a few weeks of data before they can check prices.

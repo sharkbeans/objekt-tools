@@ -5,6 +5,7 @@ import {
   getJson,
   getListings,
   getResponse,
+  getUsdRates,
   type MarketEntry,
   type SellerCheck,
 } from "@/lib/inventory-market-api";
@@ -15,6 +16,12 @@ import {
   scanSellers,
 } from "@/lib/market-sellers";
 import { redis } from "@/lib/redis";
+import { findReprints, getReprintCopies } from "@/lib/reprint-decisions.server";
+import {
+  type Editions,
+  editionMarkets,
+  type SellerListing,
+} from "@/lib/reprint-market";
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 /** A failed scan waits this long to be tried again. */
@@ -28,6 +35,8 @@ type SellerIndex = {
   at: number;
   lists: Map<string, SaleList>;
   sellers: ReadonlyMap<string, SellerCheck>;
+  /** Reprinted collections' originals and reprints apart, by slug. */
+  editions: ReadonlyMap<string, Editions>;
 };
 
 type State = {
@@ -56,6 +65,8 @@ type Saved = {
   at: number;
   lists: [string, SaleList][];
   sellers: [string, number, (string | null)?][];
+  /** Missing from what was saved before reprints were told apart. */
+  editions?: [string, Editions][];
 };
 
 async function load(): Promise<void> {
@@ -72,6 +83,7 @@ async function load(): Promise<void> {
           { sellers, sole },
         ]),
       ),
+      editions: new Map(saved.editions),
     };
   } catch {
     // Redis is down, or it's unreadable: scan instead.
@@ -85,6 +97,7 @@ async function save(index: SellerIndex): Promise<void> {
     sellers: [...index.sellers].map(([slug, { sellers, sole }]) =>
       sole === null ? [slug, sellers] : [slug, sellers, sole],
     ),
+    editions: [...index.editions],
   };
   try {
     await redis.set(KEY, JSON.stringify(saved), "EX", KEEP_SECONDS);
@@ -103,10 +116,32 @@ async function readList(list: string) {
   return parseSaleList(list, await response.text());
 }
 
+/** Which of the copies on sale are reprints, and so what each edition asks. */
+async function readEditions(
+  listings: readonly SellerListing[],
+): Promise<ReadonlyMap<string, Editions>> {
+  try {
+    const reprinted = await getReprintCopies();
+    if (reprinted.size === 0) return new Map();
+    const [reprints, rates] = await Promise.all([
+      findReprints(
+        listings.flatMap((l) =>
+          reprinted.has(l.collectionId) ? [l.objekt] : [],
+        ),
+      ),
+      getUsdRates(),
+    ]);
+    return editionMarkets(listings, reprinted, reprints, rates);
+  } catch (error) {
+    console.error("Telling reprints on sale from originals failed:", error);
+    return state.index?.editions ?? new Map();
+  }
+}
+
 async function scan(market: readonly MarketEntry[]): Promise<void> {
   const at = Date.now();
   try {
-    const { lists, sellers, asks, unread } = await scanSellers({
+    const { lists, sellers, asks, listings, unread } = await scanSellers({
       market,
       known: state.index?.lists ?? new Map(),
       readList,
@@ -120,7 +155,8 @@ async function scan(market: readonly MarketEntry[]): Promise<void> {
       },
     });
     const lastAt = state.index ? new Date(state.index.at) : null;
-    state.index = { at, lists, sellers };
+    const editions = await readEditions(listings);
+    state.index = { at, lists, sellers, editions };
     await save(state.index);
     state.recording = state.recording
       .then(() => recordAsks({ asks, unread, at: new Date(at), lastAt }))
@@ -185,3 +221,7 @@ export async function getMarketSellers(
   }
   return state.index?.sellers ?? new Map();
 }
+
+/** Each reprinted collection's editions, as of the same read. */
+export const marketEditions = (): ReadonlyMap<string, Editions> =>
+  state.index?.editions ?? new Map();

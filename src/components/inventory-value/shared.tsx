@@ -24,7 +24,7 @@ import type {
   ValuedCollection,
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
-import { isReprint } from "@/lib/reprint";
+import { editionKey, isReprint } from "@/lib/reprint";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
 import { DOWN, hasAsk, OTHER, SLOT, UP } from "./derive";
@@ -257,10 +257,11 @@ export function useWalletHistory(
       historyCollections(collections).map((c) => ({
         slug: c.slug,
         owned: c.owned,
+        reprint: c.reprint,
       })),
     [collections],
   );
-  const key = `${range}|${address ?? ""}|${items.map((i) => `${i.slug}:${i.owned}`).join(",")}`;
+  const key = `${range}|${address ?? ""}|${items.map((i) => `${editionKey(i.slug, i.reprint)}:${i.owned}`).join(",")}`;
   const [state, setState] = useState<{
     key: string;
     data: WalletHistoryResponse | null;

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // The page asks for 300 (HISTORY_LIMIT): each is a request to objekt.top.
 const MAX_ITEMS = 300;
 
-// POST /api/inventory-value/history  { range, items: [{ slug, owned }], address? }
+// POST /api/inventory-value/history  { range, items: [{ slug, owned, reprint? }], address? }
 // A wallet's value per day from objekt.top's per-collection history.
 export async function POST(request: NextRequest) {
   const limited = await inventoryValueRateLimit(request, "history");
@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
       (item) =>
         typeof item.slug === "string" &&
         /^[a-z0-9-]{1,128}$/.test(item.slug) &&
+        (item.reprint === undefined || typeof item.reprint === "boolean") &&
         Number.isInteger(item.owned) &&
         item.owned > 0,
     );
