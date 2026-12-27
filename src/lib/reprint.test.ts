@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { objektKey } from "@/lib/discord/match";
+import {
+  cardKeysAnswering,
+  indexOwned,
+  matchTranscript,
+  objektKey,
+  wantKeysAnsweredBy,
+} from "@/lib/discord/match";
 import { extractPricing } from "@/lib/discord/price";
 import { extractRemarks } from "@/lib/discord/remarks";
 import { getCollectionEdition } from "@/lib/edition";
@@ -171,6 +177,24 @@ describe("matching", () => {
         collectionNo: "101ZRS",
       }),
     );
+  });
+
+  it("lets a plain want take either, and an RS want only the reprint", () => {
+    const og = key("SeoYeon A101") as string;
+    const rs = key("SeoYeon A101RS") as string;
+    assert.deepEqual(cardKeysAnswering(og), [og, rs]);
+    assert.deepEqual(cardKeysAnswering(rs), [rs]);
+    assert.deepEqual(wantKeysAnsweredBy(rs), [rs, og]);
+    assert.deepEqual(wantKeysAnsweredBy(og), [og]);
+    const post = parsePastedTrade("HAVE\nSeoYeon A101RS");
+    const found = (want: string) =>
+      matchTranscript(
+        [post as unknown as Parameters<typeof matchTranscript>[0][number]],
+        indexOwned([]),
+        new Set(cardKeysAnswering(want)),
+      )[0].theyHaveYouWant.length;
+    assert.equal(found(og), 1);
+    assert.equal(found(rs), 1);
   });
 
   it("files prices and remarks under the reprint", () => {

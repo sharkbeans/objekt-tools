@@ -1,5 +1,6 @@
 import { parseOffering } from "@/lib/discord/match";
 import type { ParsedItem } from "@/lib/paste-parser";
+import { slotNumber } from "@/lib/reprint";
 import { getSeasonPrefix, stripVariantSuffix } from "@/lib/season-prefix";
 import { parseTradeSearchShortcuts } from "@/lib/trade/trade-search-shortcuts";
 
@@ -39,13 +40,17 @@ export function parseDeskQuery(search: string): DeskQuery {
 export function matchesDeskQuery(item: ParsedItem, query: DeskQuery): boolean {
   const { member, season, collectionNo } = item;
   if (query.alternatives.length) {
+    const code = stripVariantSuffix(collectionNo ?? "").toLowerCase();
+    // "a101" finds the original and its reprint, "a101rs" the reprint alone.
+    const codes = [code, slotNumber(collectionNo ?? "").toLowerCase()];
     return query.alternatives.some(
       (wanted) =>
         (!wanted.member ||
           wanted.member.toLowerCase() === member?.toLowerCase()) &&
         wanted.season?.toLowerCase() === season?.toLowerCase() &&
-        stripVariantSuffix(wanted.collectionNo ?? "").toLowerCase() ===
-          stripVariantSuffix(collectionNo ?? "").toLowerCase(),
+        codes.includes(
+          stripVariantSuffix(wanted.collectionNo ?? "").toLowerCase(),
+        ),
     );
   }
   if (query.members.size > 0) {

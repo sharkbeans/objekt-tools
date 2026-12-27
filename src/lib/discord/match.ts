@@ -34,6 +34,20 @@ export function objektKey(item: ObjektKeyParts): string | null {
   ].join("|");
 }
 
+/**
+ * The wants a card answers, by key. A plain "A101" is answered by the original
+ * or its reprint, while "A101RS" asks for the reprint alone. So a reprint
+ * answers two wants and an original one.
+ */
+export function wantKeysAnsweredBy(cardKey: string): string[] {
+  return cardKey.endsWith("rs") ? [cardKey, cardKey.slice(0, -2)] : [cardKey];
+}
+
+/** The cards that answer a want, by key: `wantKeysAnsweredBy` the other way. */
+export function cardKeysAnswering(wantKey: string): string[] {
+  return wantKey.endsWith("rs") ? [wantKey] : [wantKey, `${wantKey}rs`];
+}
+
 export interface OwnedIndex {
   /** key → every copy the viewer holds, so spares are visible. */
   byKey: Map<string, ObjektKeyParts[]>;

@@ -1,4 +1,8 @@
-import { type ObjektKeyParts, objektKey } from "@/lib/discord/match";
+import {
+  type ObjektKeyParts,
+  objektKey,
+  wantKeysAnsweredBy,
+} from "@/lib/discord/match";
 import { messageKey } from "@/lib/discord/transcript";
 import { EXTENSION_SOURCE, PAGE_SOURCE } from "@/lib/match/extension-handoff";
 import { APP_ORIGIN, MATCH_ORIGIN } from "./app-origin";
@@ -372,9 +376,12 @@ async function runSummary(run: unknown, keys: unknown) {
     const counted = new Set<string>();
     for (const item of post.parsed.haves) {
       const key = objektKey(item);
-      if (!key || !wanted.has(key) || counted.has(key)) continue;
-      counted.add(key);
-      hits[key] = (hits[key] ?? 0) + 1;
+      if (!key) continue;
+      for (const want of wantKeysAnsweredBy(key)) {
+        if (!wanted.has(want) || counted.has(want)) continue;
+        counted.add(want);
+        hits[want] = (hits[want] ?? 0) + 1;
+      }
     }
   }
   return {

@@ -35,6 +35,17 @@ test("bare codes work without a member, and variants share collection identity",
   assert.deepEqual(find("sy cc344z"), ["SeoYeon CC344"]);
 });
 
+test("a plain code finds the original and its reprint, an RS code the reprint alone", () => {
+  const both = parseOffering("SeoYeon A101\nSeoYeon A101 RS\nSeoYeon A102");
+  const labels = (search: string) =>
+    both
+      .filter((card) => matchesDeskQuery(card, parseDeskQuery(search)))
+      .map(deskLabel);
+  assert.deepEqual(labels("seoyeon a101"), ["SeoYeon A101", "SeoYeon A101RS"]);
+  assert.deepEqual(labels("a101"), ["SeoYeon A101", "SeoYeon A101RS"]);
+  assert.deepEqual(labels("seoyeon a101rs"), ["SeoYeon A101RS"]);
+});
+
 test("member, season, partial-code and empty searches still work", () => {
   assert.equal(find("sy").length, 4);
   assert.equal(find("aa").length, 2);
