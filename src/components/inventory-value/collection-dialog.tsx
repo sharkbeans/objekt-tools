@@ -19,6 +19,7 @@ import type {
   CollectionMarketDetail,
   ValuedCollection,
 } from "@/lib/inventory-value";
+import { isReprint } from "@/lib/reprint";
 import { cn } from "@/lib/utils";
 import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
@@ -188,6 +189,7 @@ function CollectionDetail({
                 <DialogDescription>
                   {c.artist} · {c.season} · {c.class} ·{" "}
                   {c.onOffline === "online" ? "Digital" : "Physical"}
+                  {isReprint(c) && " · Reprint"}
                 </DialogDescription>
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   <ConfidenceBars tier={c.tier} withLabel />

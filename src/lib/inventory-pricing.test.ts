@@ -8,6 +8,7 @@ import {
   guessPastSellers,
   guessSellers,
   marketMove,
+  marketPrices,
   type PricingCollection,
   pastPrice,
   trustFor,
@@ -400,6 +401,60 @@ describe("flat prices", () => {
   it("are only for common objekts, and need a few asks", () => {
     assert.equal(flat(500).size, 0);
     assert.equal(flat(5000, 2).size, 0);
+  });
+});
+
+describe("originals and reprints", () => {
+  const nos = ["101Z", "102Z", "103Z", "104Z"];
+  const make = (no: string, reprint: boolean, season = "Binary02") =>
+    MEMBERS.map((m) => {
+      const c = collection(m, no, { season, class: "First" });
+      const slug = `${season}-${m}-${no}`.toLowerCase();
+      return {
+        ...c,
+        slug: reprint ? `${slug}-rs` : slug,
+        // The same number: only the id says which is the reprint.
+        collectionId: `${season} ${m} ${no}${reprint ? " RS" : ""}`,
+        createdAt: reprint ? "2026-12-28" : "2025-06-01",
+      };
+    });
+  const originals = nos.flatMap((no) => make(no, false));
+  const reprints = nos.flatMap((no) => make(no, true));
+  const all = [...originals, ...reprints];
+  const minted = (n: number) => new Map(all.map((c) => [c.slug, n]));
+  // One original and one reprint are left without a floor.
+  const [og, rs] = [originals[0].slug, reprints[0].slug];
+  const floors = new Map([
+    ...originals.slice(1).map((c) => [c.slug, 20] as const),
+    ...reprints.slice(1).map((c) => [c.slug, 2] as const),
+  ]);
+
+  it("are each estimated from their own kind", () => {
+    const { expected } = marketPrices(all, floors, minted(800));
+    near(expected.get(og), 20);
+    near(expected.get(rs), 2);
+  });
+
+  it("have a flat each", () => {
+    const { flat } = marketPrices(all, floors, minted(5000));
+    near(flat.get(og), 20);
+    near(flat.get(rs), 2);
+  });
+
+  it("leave the originals' prices as they were before any reprint", () => {
+    const before = marketPrices(originals, floors, minted(800));
+    const after = marketPrices(all, floors, minted(800));
+    for (const { slug } of originals) {
+      assert.equal(after.expected.get(slug), before.expected.get(slug));
+    }
+  });
+
+  it("don't give a reprint the original's price when no others are priced", () => {
+    const onlyOriginals = new Map([...floors].filter(([, usd]) => usd === 20));
+    const { expected, flat } = marketPrices(all, onlyOriginals, minted(5000));
+    assert.equal(expected.has(rs), false);
+    assert.equal(flat.has(rs), false);
+    near(expected.get(og), 20);
   });
 });
 

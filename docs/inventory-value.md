@@ -83,6 +83,20 @@ found to be worth:
 - **One vote per seller:** one person set 4 of the 5 prices for Cream01 302Z,
   which put YooYeon's at $312 instead of $60.
 
+### Reprints (RS)
+
+A reprint shares its season, class, member and number with the original, but
+not its price. So the two are worked out apart (`marketPrices`): the expected
+price and the flat each come from originals only, or from reprints only, and the
+chart's overall market move is split the same way. A cheap reprint can't pull an
+original down, nor a dear original push a reprint up.
+
+Until enough reprints have a floor, a reprint has no expected price. With under
+3 sellers it then shows as not counted, rather than at the original's price.
+
+`lib/reprint.ts` says what is a reprint. It was written before the first was
+minted, so check it, and objekt.top's slugs, once they're out.
+
 ### Premiers
 
 Premiers (PCO) are like CS:GO knives: always worth a lot, whatever the number
@@ -456,7 +470,7 @@ Top to bottom:
 | Tiles | Objekts counted, duplicates, top 10, not counted |
 | Most valuable, Biggest moves | One copy's price, never × copies owned |
 | By member, By season | Totals |
-| All objekts | Every collection with its price, searchable and filterable |
+| All objekts | Every collection with its price, searchable and filterable. Reprints are marked RS, and with any owned there's an Edition filter |
 | Not counted | Anything with nothing similar to go by |
 
 **Activity groups**
@@ -537,6 +551,7 @@ As of 2026-12-11. Add a dated row when one changes.
 | Common ones at the flat | Nobody pays extra for serial #100 of 12,340 |
 | Label the chart's 300 limit | Rather than scale the line up to the total |
 | Values are public unless hidden | People come to look collectors up. Hiding takes a linked account, so nobody can hide someone else's |
+| Reprints priced apart (2026-12-27) | They're another objekt with the same number. Better not counted for a few days than at the original's price |
 | "Activity", not "volume" | Volume suggests sales, and we only see sellers |
 | No "not checked" label | It covered most of the value. Reading sale lists fixed it |
 

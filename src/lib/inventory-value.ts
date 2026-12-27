@@ -13,12 +13,10 @@ import {
 } from "@/lib/inventory-market-api";
 import {
   fairPrice,
-  fitExpectedPrices,
-  flatPrices,
-  followMembers,
   guessPastSellers,
   guessSellers,
   marketMove,
+  marketPrices,
   type PricingCollection,
   pastMove,
   pastPrice,
@@ -32,6 +30,7 @@ import {
   OWNED_COPY_TRANSFERABLE,
   type OwnedCollectionInfo,
 } from "@/lib/owned-objekt-params";
+import { isReprint } from "@/lib/reprint";
 
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 
@@ -67,6 +66,8 @@ type Snapshot = {
   fetchedAt: number;
   market: Map<string, MarketEntry>;
   slugByCollectionId: Map<string, string>;
+  /** Reprints (RS), whose prices move apart from the originals'. */
+  reprintSlugs: ReadonlySet<string>;
   copiesBySlug: Map<string, number>;
   /** Who names a price, for the collections that's known of. */
   sellersBySlug: ReadonlyMap<string, SellerCheck>;
@@ -117,27 +118,31 @@ async function getSnapshot(): Promise<Snapshot> {
           entry.minPrice === null ? [] : [[entry.slug, entry.minPrice]],
         ),
       );
+      const prices = marketPrices(
+        collections.collections,
+        floors,
+        copiesBySlug,
+        {
+          sellers: new Map(
+            [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
+          ),
+          soleSellers,
+        },
+      );
       snapshot = {
         fetchedAt: Date.now(),
         market: new Map(market.map((entry) => [entry.slug, entry])),
         slugByCollectionId: new Map(
           collections.collections.map((c) => [c.collectionId, c.slug]),
         ),
+        reprintSlugs: new Set(
+          collections.collections.filter(isReprint).map((c) => c.slug),
+        ),
         copiesBySlug,
         sellersBySlug,
         sellersAt,
-        expectedBySlug: followMembers(
-          collections.collections,
-          floors,
-          copiesBySlug,
-          fitExpectedPrices(collections.collections, floors, copiesBySlug, {
-            sellers: new Map(
-              [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
-            ),
-            soleSellers,
-          }),
-        ),
-        flatBySlug: flatPrices(collections.collections, floors, copiesBySlug),
+        expectedBySlug: prices.expected,
+        flatBySlug: prices.flat,
       };
       return snapshot;
     } finally {
@@ -957,18 +962,25 @@ export async function getWalletHistory({
       : null;
   });
   // How the wallet's prices as a whole compare with today's, each day.
-  const moves = dates.map((): { ratio: number; trust: number }[] => []);
+  // Reprints apart: a new one's falling price says nothing about originals.
+  type Moves = { ratio: number; trust: number }[][];
+  const moves: Moves = dates.map(() => []);
+  const reprintMoves: Moves = dates.map(() => []);
   pricers.forEach((price, i) => {
     const points = results[i];
     if (!price || !points) return;
+    const into = snap.reprintSlugs.has(items[i].slug) ? reprintMoves : moves;
     const byDay = new Map(points.map((p) => [p.date, p]));
     let last: HistoryPoint | null = null;
     dates.forEach((date, d) => {
       last = byDay.get(date) ?? last;
-      if (last) moves[d].push(price.move(last));
+      if (last) into[d].push(price.move(last));
     });
   });
-  const market = moves.map(marketMove);
+  const originalMarket = moves.map(marketMove);
+  const reprintMarket = reprintMoves.map(marketMove);
+  const marketOf = (slug: string) =>
+    snap.reprintSlugs.has(slug) ? reprintMarket : originalMarket;
   const priceFloorUsd = new Array<number>(dates.length).fill(0);
   const changes: WalletHistoryResponse["changes"] = [];
 
@@ -976,6 +988,7 @@ export async function getWalletHistory({
     const points = results[i];
     const price = pricers[i];
     if (!price || !points) return;
+    const market = marketOf(item.slug);
     changes.push({
       slug: item.slug,
       fromDate: points[0].date,
@@ -1027,6 +1040,7 @@ export async function getWalletHistory({
       const points = line.points;
       if (!points?.length) continue;
       const price = pastPricer(snap, line.slug, points, line.count);
+      const market = marketOf(line.slug);
       const byDay = new Map(points.map((p) => [p.date, p]));
       const start = dayIndex.get(points[0].date) ?? 0;
       // Newest first, like the log.

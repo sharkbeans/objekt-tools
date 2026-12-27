@@ -10,15 +10,18 @@ import type {
   InventoryValueResponse,
   ValuedCollection,
 } from "@/lib/inventory-value";
+import { isReprint } from "@/lib/reprint";
 import { cn } from "@/lib/utils";
 import { useOpenCollection } from "./collection-dialog";
 import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
 import {
   type Derived,
+  type Edition,
   FEW,
   filterCollections,
   groupBy,
+  ofEdition,
   SOLID,
   THIN,
 } from "./derive";
@@ -43,6 +46,10 @@ export function Binder({
   const [by, setBy] = useState<GroupKey>("member");
   const [sort, setSort] = useState<Sort>("floor");
   const [hideUnpriced, setHideUnpriced] = useState(false);
+  const [edition, setEdition] = useState<Edition>("all");
+  const hasReprints = useMemo(() => data.collections.some(isReprint), [data]);
+  // A refresh can take the last reprint, and the picker, away.
+  const shownEdition = hasReprints ? edition : "all";
   const [open, setOpen] = useState<Set<string>>(() => new Set());
 
   const [filters, setFilters] = useState<ObjektFilterState>(defaultFilters);
@@ -60,7 +67,7 @@ export function Binder({
   );
 
   const groups = useMemo(() => {
-    let rows = found;
+    let rows = ofEdition(found, shownEdition);
     if (hideUnpriced) rows = rows.filter((c) => c.valueUsd !== null);
     const sorted = [...rows].sort((a, b) =>
       sort === "floor"
@@ -73,7 +80,7 @@ export function Binder({
             : (b.valueUsd ?? -1) - (a.valueUsd ?? -1),
     );
     return groupBy(sorted, by === "none" ? () => "All objekts" : (c) => c[by]);
-  }, [found, by, sort, hideUnpriced]);
+  }, [found, by, sort, hideUnpriced, shownEdition]);
 
   return (
     <div className="space-y-6">
@@ -87,6 +94,18 @@ export function Binder({
       <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <TierLegend />
+          {hasReprints && (
+            <Select
+              label="Edition"
+              value={edition}
+              onChange={(v) => setEdition(v as Edition)}
+              options={[
+                ["all", "All"],
+                ["originals", "Originals"],
+                ["reprints", "Reprints"],
+              ]}
+            />
+          )}
           <Select
             label="Group"
             value={by}
@@ -206,6 +225,14 @@ const PriceCard = memo(function PriceCard({
         {c.owned > 1 && (
           <span className="absolute top-1.5 left-1.5 rounded-[3px] bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white">
             ×{c.owned}
+          </span>
+        )}
+        {isReprint(c) && (
+          <span
+            title="Reprint"
+            className="absolute top-1.5 right-1.5 rounded-[3px] bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-white"
+          >
+            RS
           </span>
         )}
         <span className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-between gap-1 rounded-[4px] bg-black/80 px-2 py-1 backdrop-blur-sm">

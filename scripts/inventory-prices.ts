@@ -14,13 +14,12 @@ import {
 } from "@/lib/inventory-market-api";
 import {
   fairPrice,
-  fitExpectedPrices,
-  flatPrices,
-  followMembers,
   guessSellers,
+  marketPrices,
   type PricingCollection,
   trustFor,
 } from "@/lib/inventory-pricing";
+import { isReprint } from "@/lib/reprint";
 
 const FOLDS = 10;
 
@@ -54,12 +53,7 @@ function priceAll(data: Data, floors: Map<string, number>) {
   const sellers = new Map(
     [...data.sellers].filter(([slug]) => floors.has(slug)),
   );
-  const similar = fitExpectedPrices(collections, floors, copies, { sellers });
-  return {
-    similar,
-    member: followMembers(collections, floors, copies, similar),
-    flat: flatPrices(collections, floors, copies),
-  };
+  return marketPrices(collections, floors, copies, { sellers });
 }
 
 type Row = { minted: number; cls: string; real: number; ours: number };
@@ -72,10 +66,10 @@ function backtest(data: Data) {
   const rows: Row[] = [];
   for (let fold = 0; fold < FOLDS; fold++) {
     const shown = [...data.floors].filter(([s]) => foldOf.get(s) !== fold);
-    const { member, flat } = priceAll(data, new Map(shown));
+    const { expected, flat } = priceAll(data, new Map(shown));
     for (const slug of slugs) {
       if (foldOf.get(slug) !== fold) continue;
-      const ours = flat.get(slug) ?? member.get(slug);
+      const ours = flat.get(slug) ?? expected.get(slug);
       if (!ours) continue;
       rows.push({
         minted: data.copies.get(slug) ?? 0,
@@ -120,7 +114,7 @@ async function explain(data: Data, slug: string) {
   const copies = data.copies.get(slug);
   const floor = data.floors.get(slug);
   const prices = priceAll(data, data.floors);
-  const expected = prices.member.get(slug);
+  const expected = prices.expected.get(slug);
   const flat = prices.flat.get(slug);
   const listings = floor ? await getListings(slug) : [];
   const priced = listings.filter((l) => l.priced);
@@ -146,7 +140,7 @@ async function explain(data: Data, slug: string) {
     const ask = data.floors.get(o.slug);
     if (o.slug === slug || !ask) continue;
     if (o.artist !== c.artist || o.member !== c.member) continue;
-    if (o.class !== c.class) continue;
+    if (o.class !== c.class || isReprint(o) !== isReprint(c)) continue;
     const minted = data.copies.get(o.slug) ?? "?";
     console.log(
       `    ${o.season} ${o.collectionNo}: ${usd(ask)}, ${minted} copies`,

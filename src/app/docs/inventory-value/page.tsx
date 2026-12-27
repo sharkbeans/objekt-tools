@@ -36,6 +36,7 @@ const CONTENTS = {
   price: "How an objekt gets its price",
   sellers: "Counting sellers",
   expected: "The expected price",
+  reprints: "Reprints",
   premiers: "Premiers",
   rare: "Other rare objekts",
   common: "Common objekts nobody sells",
@@ -410,6 +411,19 @@ export default function InventoryValuePage() {
           Comparing numbers across members cut estimates more than 2× off from
           8% to 2%. For objekts under {RARE_COPIES} minted, using rarity cut
           those more than 5× off from 16% to 3%.
+        </p>
+      </Contained>
+
+      <Contained id="reprints">
+        <p>
+          A Reprint Series (RS) objekt has the same season, member and number as
+          the original, but it&rsquo;s priced on its own. Its estimates only
+          come from other reprints, and an original&rsquo;s only from other
+          originals, so neither changes what the other is worth.
+        </p>
+        <p>
+          Until enough reprints are listed to compare, one with only a seller or
+          two isn&rsquo;t counted. It never borrows the original&rsquo;s price.
         </p>
       </Contained>
 

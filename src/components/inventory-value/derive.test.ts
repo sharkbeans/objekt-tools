@@ -5,7 +5,7 @@ import {
   type ObjektFilterState,
 } from "@/components/objekt/objekt-filter-bar";
 import type { ValuedCollection } from "@/lib/inventory-value";
-import { filterCollections } from "./derive";
+import { filterCollections, ofEdition } from "./derive";
 
 function collection(
   member: string,
@@ -78,5 +78,16 @@ describe("filterCollections", () => {
     assert.deepEqual(ids({ search: "sy", on_offline: ["online"] }), [
       "SeoYeon 102A",
     ]);
+  });
+});
+
+describe("ofEdition", () => {
+  it("tells reprints from originals", () => {
+    const both = [...rows, collection("SeoYeon", "101ZRS", [1])];
+    const nos = (edition: Parameters<typeof ofEdition>[1]) =>
+      ofEdition(both, edition).map((c) => c.collectionNo);
+    assert.deepEqual(nos("reprints"), ["101ZRS"]);
+    assert.deepEqual(nos("originals"), ["101Z", "102A", "101Z"]);
+    assert.equal(nos("all").length, 4);
   });
 });
