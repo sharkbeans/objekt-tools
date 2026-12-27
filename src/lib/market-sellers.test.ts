@@ -16,8 +16,8 @@ describe("a sale list's export", () => {
       `${HEADER}a-1z,A 1Z,1,5,false,"two, for ""9""\nor swap"\r\nb-1z,B 1Z,2,,false,`,
     );
     assert.deepEqual(entries, [
-      { slug: "a-1z", objekt: "1", price: 5 },
-      { slug: "b-1z", objekt: "2", price: null },
+      { slug: "a-1z", collectionId: "A 1Z", objekt: "1", price: 5 },
+      { slug: "b-1z", collectionId: "B 1Z", objekt: "2", price: null },
     ]);
   });
 
@@ -85,7 +85,7 @@ const entry = (
   slug: string,
   objekt: string,
   price: number | null = 5,
-): SaleEntry => ({ slug, objekt, price });
+): SaleEntry => ({ slug, collectionId: slug, objekt, price });
 const list = (seller: string) => ({ seller, currency: "USD" });
 
 describe("a market scan", () => {

@@ -5,6 +5,7 @@
 // objekt.top's market is the asking prices in users' "Discoverable" Sale
 // lists. There are no sale prices anywhere: payment happens off-chain.
 
+import { describeError } from "@/lib/indexer-fallback";
 import {
   getJson,
   getListings,
@@ -23,14 +24,29 @@ import {
   RARE_COPIES,
   trustFor,
 } from "@/lib/inventory-pricing";
-import { getMarketSellers, sellersReadAt } from "@/lib/market-sellers.server";
+import {
+  getMarketSellers,
+  marketEditions,
+  sellersReadAt,
+} from "@/lib/market-sellers.server";
 import { getOwnedObjektChunk } from "@/lib/owned-objekt-list";
 import {
   OWNED_COPY_SERIAL_ESTIMATED,
   OWNED_COPY_TRANSFERABLE,
   type OwnedCollectionInfo,
 } from "@/lib/owned-objekt-params";
-import { isReprint } from "@/lib/reprint";
+import { editionKey, fromEditionKey, isReprint } from "@/lib/reprint";
+import {
+  findReprints,
+  getOwnedReprints,
+  getReprintCopies,
+  type ReprintCopies,
+} from "@/lib/reprint-decisions.server";
+import {
+  editionHistory,
+  listingStats,
+  splitMarket,
+} from "@/lib/reprint-market";
 
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 
@@ -62,12 +78,17 @@ function trim(cache: Map<string, unknown>, max: number) {
   }
 }
 
+// Everything by slug here is by editionKey: a reprinted collection's slug is
+// its originals, and its reprints go by a key of their own.
 type Snapshot = {
   fetchedAt: number;
   market: Map<string, MarketEntry>;
   slugByCollectionId: Map<string, string>;
+  collectionIdBySlug: Map<string, string>;
   /** Reprints (RS), whose prices move apart from the originals'. */
   reprintSlugs: ReadonlySet<string>;
+  /** How many reprints there are, by collectionId. */
+  reprintCopies: ReadonlyMap<string, ReprintCopies>;
   copiesBySlug: Map<string, number>;
   /** Who names a price, for the collections that's known of. */
   sellersBySlug: ReadonlyMap<string, SellerCheck>;
@@ -95,16 +116,31 @@ async function getSnapshot(): Promise<Snapshot> {
   }
   inflight ??= (async () => {
     try {
-      const [market, collections, rarity] = await Promise.all([
+      const [market, all, rarity, reprintCopies] = await Promise.all([
         getJson<MarketEntry[]>("/market"),
         getJson<{ collections: CollectionMeta[] }>(
           "/collections?originals=false&ids=false",
         ),
         getJson<{ slug: string; count: number }[]>("/collections/rarity"),
+        getReprintCopies().catch((error) => {
+          console.warn("Counting reprints failed:", describeError(error));
+          return snapshot?.reprintCopies ?? new Map<string, ReprintCopies>();
+        }),
       ]);
-      const copiesBySlug = new Map(rarity.map((r) => [r.slug, r.count]));
-      const sellersBySlug = await getMarketSellers(market);
+      const allSellers = await getMarketSellers(market);
       const sellersAt = sellersReadAt();
+      const split = splitMarket(
+        {
+          collections: all.collections,
+          market: new Map(market.map((entry) => [entry.slug, entry])),
+          copies: new Map(rarity.map((r) => [r.slug, r.count])),
+          sellers: allSellers,
+        },
+        reprintCopies,
+        marketEditions(),
+      );
+      const { collections, copies: copiesBySlug } = split;
+      const sellersBySlug = split.sellers;
       // Rare drops have few other asks to judge by, so the fit needs to know
       // when several are the same person's.
       const soleSellers = new Map<string, string>();
@@ -114,30 +150,27 @@ async function getSnapshot(): Promise<Snapshot> {
         }
       }
       const floors = new Map(
-        market.flatMap((entry) =>
+        [...split.market.values()].flatMap((entry) =>
           entry.minPrice === null ? [] : [[entry.slug, entry.minPrice]],
         ),
       );
-      const prices = marketPrices(
-        collections.collections,
-        floors,
-        copiesBySlug,
-        {
-          sellers: new Map(
-            [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
-          ),
-          soleSellers,
-        },
-      );
+      const prices = marketPrices(collections, floors, copiesBySlug, {
+        sellers: new Map(
+          [...sellersBySlug].map(([slug, { sellers }]) => [slug, sellers]),
+        ),
+        soleSellers,
+      });
       snapshot = {
         fetchedAt: Date.now(),
-        market: new Map(market.map((entry) => [entry.slug, entry])),
+        market: split.market,
         slugByCollectionId: new Map(
-          collections.collections.map((c) => [c.collectionId, c.slug]),
+          all.collections.map((c) => [c.collectionId, c.slug]),
         ),
-        reprintSlugs: new Set(
-          collections.collections.filter(isReprint).map((c) => c.slug),
+        collectionIdBySlug: new Map(
+          all.collections.map((c) => [c.slug, c.collectionId]),
         ),
+        reprintSlugs: new Set(collections.filter(isReprint).map((c) => c.slug)),
+        reprintCopies,
         copiesBySlug,
         sellersBySlug,
         sellersAt,
@@ -166,6 +199,11 @@ export type ValueTier =
 
 export type ValuedCollection = OwnedCollectionInfo & {
   slug: string | null;
+  /**
+   * These copies are reprints (RS). A wallet with both has the collection
+   * twice, so tell them apart with editionKey.
+   */
+  reprint: boolean;
   /** Transferable copies only: the rest can't be sold, so aren't valued. */
   owned: number;
   serials: { serial: number; estimated: boolean }[];
@@ -230,6 +268,10 @@ function tierFor(
   return "few";
 }
 
+/** Whether a collection has both originals and reprints; either's key. */
+const isSplit = (snap: Snapshot, key: string) =>
+  snap.reprintSlugs.has(editionKey(fromEditionKey(key).id, true));
+
 type SellerCount = { sellers: number; checked: boolean };
 const sellerChecks = new Map<
   string,
@@ -250,8 +292,11 @@ function cachedSellers(entry: MarketEntry): Promise<SellerCheck> | null {
     : null;
 }
 
-/** Who names a price for a collection. One request. */
-function checkSellers(entry: MarketEntry): Promise<SellerCheck> {
+/** Who names a price for a collection, or for one edition. One request. */
+function checkSellers(
+  entry: MarketEntry,
+  isSplit: boolean,
+): Promise<SellerCheck> {
   const cached = cachedSellers(entry);
   if (cached) return cached;
   const check = {
@@ -259,7 +304,14 @@ function checkSellers(entry: MarketEntry): Promise<SellerCheck> {
     fingerprint: fingerprint(entry),
     promise: (async () => {
       // Priced listings sort first, so 100 is plenty to count 5 sellers.
-      const listings = await getListings(entry.slug);
+      const { id: slug, reprint } = fromEditionKey(entry.slug);
+      const all = await getListings(slug);
+      const reprints = await findReprints(
+        isSplit ? all.flatMap((l) => l.objekt ?? []) : [],
+      );
+      const listings = isSplit
+        ? all.filter((l) => reprints.has(l.objekt ?? "") === reprint)
+        : all;
       const ids = new Set(
         listings.filter((l) => l.priced).map((l) => l.seller),
       );
@@ -340,7 +392,10 @@ async function countSellers(
         while (next < queue.length) {
           const { entry } = queue[next++];
           try {
-            const { sellers } = await checkSellers(entry);
+            const { sellers } = await checkSellers(
+              entry,
+              isSplit(snap, entry.slug),
+            );
             result.set(entry.slug, { sellers, checked: true });
           } catch {
             // Keep the guess.
@@ -432,6 +487,7 @@ async function computeWallet(
   address: string,
 ): Promise<InventoryValueResponse> {
   const snapshotPromise = getSnapshot();
+  const reprints = await getOwnedReprints(address);
 
   const byCollection = new Map<string, ValuedCollection>();
   let cursor: string | null = null;
@@ -439,18 +495,21 @@ async function computeWallet(
   let excludedUntransferable = 0;
   do {
     const chunk = await getOwnedObjektChunk(address, cursor);
-    for (const [, index, serial, flags] of chunk.copies) {
+    for (const [objektId, index, serial, flags] of chunk.copies) {
       const info = chunk.collections[index];
       if (!info) continue;
       if ((flags & OWNED_COPY_TRANSFERABLE) === 0) {
         excludedUntransferable += 1;
         continue;
       }
-      let row = byCollection.get(info.collectionId);
+      const reprint = reprints.has(objektId);
+      const id = editionKey(info.collectionId, reprint);
+      let row = byCollection.get(id);
       if (!row) {
         row = {
           ...info,
           slug: null,
+          reprint,
           owned: 0,
           serials: [],
           copiesInExistence: null,
@@ -469,7 +528,7 @@ async function computeWallet(
           valueUsd: null,
           naiveValueUsd: null,
         };
-        byCollection.set(info.collectionId, row);
+        byCollection.set(id, row);
       }
       row.owned += 1;
       objektCount += 1;
@@ -487,8 +546,8 @@ async function computeWallet(
   }
   const sellerCounts = await countSellers(
     snap,
-    [...byCollection.values()].flatMap(({ slug, owned }) =>
-      slug ? [{ slug, owned }] : [],
+    [...byCollection.values()].flatMap(({ slug, reprint, owned }) =>
+      slug ? [{ slug: editionKey(slug, reprint), owned }] : [],
     ),
   );
   const byTier = Object.fromEntries(
@@ -503,14 +562,13 @@ async function computeWallet(
 
   for (const row of byCollection.values()) {
     row.serials.sort((a, b) => a.serial - b.serial);
-    const entry = row.slug ? snap.market.get(row.slug) : undefined;
-    row.copiesInExistence = row.slug
-      ? (snap.copiesBySlug.get(row.slug) ?? null)
-      : null;
+    const key = row.slug && editionKey(row.slug, row.reprint);
+    const entry = key ? snap.market.get(key) : undefined;
+    row.copiesInExistence = key ? (snap.copiesBySlug.get(key) ?? null) : null;
     row.listings = entry?.count ?? 0;
     row.floorUsd = entry?.minPrice ?? null;
     row.hasQyop = entry?.hasQyop ?? false;
-    const count = (row.slug && sellerCounts.get(row.slug)) || {
+    const count = (key && sellerCounts.get(key)) || {
       sellers: 0,
       checked: false,
     };
@@ -518,10 +576,8 @@ async function computeWallet(
     row.sellersChecked = count.checked;
     row.trust = trustFor(row.sellers, row.copiesInExistence ?? undefined);
     row.tier = tierFor(entry, count);
-    row.expectedUsd = row.slug
-      ? (snap.expectedBySlug.get(row.slug) ?? null)
-      : null;
-    row.priceUsd = row.slug ? priceNow(snap, row.slug, row.sellers) : null;
+    row.expectedUsd = key ? (snap.expectedBySlug.get(key) ?? null) : null;
+    row.priceUsd = key ? priceNow(snap, key, row.sellers) : null;
     row.counted = row.priceUsd !== null;
     row.estimated = row.counted && row.floorUsd === null;
     row.adjusted =
@@ -586,27 +642,116 @@ export type CollectionMarketDetail = {
   tradePosts: { have: number; want: number } | null;
   /** Copies in existence, and how many can be sent; null when that failed. */
   copies: { total: number; transferable: number } | null;
+  /** It has originals and reprints, and this is one of the two. */
+  split: boolean;
 };
+
+type RawListing = Omit<CollectionMarketDetail["listings"][number], "seller"> & {
+  objektId?: string | null;
+  list?: {
+    profile?: { nickname?: string | null; address?: string | null } | null;
+  } | null;
+};
+const LISTINGS_PAGE = 100;
+/** Pages read to tell a collection's editions apart. */
+const LISTINGS_PAGES = 5;
+
+const listingsPage = (slug: string, offset: number) =>
+  getJson<{ items: RawListing[] }>(
+    `/market/${encodeURIComponent(slug)}/listings?sortBy=price&sortDir=asc&limit=${LISTINGS_PAGE}&offset=${offset}`,
+  );
+
+/** The detail of a reprinted collection's originals, or of its reprints. */
+async function getEditionMarketDetail(
+  snap: Snapshot,
+  slug: string,
+  reprint: boolean,
+): Promise<CollectionMarketDetail> {
+  const encoded = encodeURIComponent(slug);
+  const readListings = async () => {
+    const all: RawListing[] = [];
+    for (let page = 0; page < LISTINGS_PAGES; page++) {
+      const { items } = await listingsPage(slug, page * LISTINGS_PAGE);
+      all.push(...items);
+      if (items.length < LISTINGS_PAGE) break;
+    }
+    const reprints = await findReprints(all.flatMap((l) => l.objektId ?? []));
+    return all.filter((l) => reprints.has(l.objektId ?? "") === reprint);
+  };
+  const [items, points, metadata] = await Promise.all([
+    readListings(),
+    reprint ? [] : getHistory(slug, "30d"),
+    getJson<{ total: number; transferable: number }>(
+      `/collections/${encoded}/metadata`,
+    ).catch(() => null),
+  ]);
+  const stats = listingStats(
+    items.map((l) => ({
+      usdPrice: l.usdPrice,
+      isQyop: l.isQyop,
+      seller: l.list?.profile?.address ?? null,
+    })),
+  );
+  const reprints = snap.reprintCopies.get(
+    snap.collectionIdBySlug.get(slug) ?? "",
+  );
+  return {
+    split: true,
+    stats,
+    listings: items.slice(0, LISTINGS_PAGE).map(toListing),
+    history: editionHistory(
+      points,
+      reprint,
+      { count: stats.total, minPrice: stats.floorPrice },
+      utcDay(),
+    ),
+    // Trade posts name a collection, not which of its editions.
+    tradePosts: null,
+    copies: reprint
+      ? (reprints ?? null)
+      : metadata && {
+          total: Math.max(0, metadata.total - (reprints?.total ?? 0)),
+          transferable: Math.max(
+            0,
+            metadata.transferable - (reprints?.transferable ?? 0),
+          ),
+        },
+  };
+}
+
+const utcDay = (at = Date.now()) => new Date(at).toISOString().slice(0, 10);
+
+const toListing = (
+  item: RawListing,
+): CollectionMarketDetail["listings"][number] => ({
+  price: item.price,
+  currency: item.currency,
+  usdPrice: item.usdPrice,
+  isQyop: item.isQyop,
+  serial: item.serial,
+  transferable: item.transferable,
+  seller: item.list?.profile?.nickname ?? null,
+  note: item.note,
+  createdAt: item.createdAt,
+});
 
 /**
  * One collection's stats, cheapest 100 listings, 30-day history, trade post
- * counts and copies, uncached.
+ * counts and copies, uncached. For a reprinted collection, those of its
+ * originals, or of its reprints.
  */
 export async function getCollectionMarketDetail(
   slug: string,
+  reprint = false,
 ): Promise<CollectionMarketDetail> {
+  const snap = await getSnapshot();
+  if (reprint || isSplit(snap, slug)) {
+    return getEditionMarketDetail(snap, slug, reprint);
+  }
   const encoded = encodeURIComponent(slug);
-  type RawListing = Omit<
-    CollectionMarketDetail["listings"][number],
-    "seller"
-  > & {
-    list?: { profile?: { nickname?: string | null } | null } | null;
-  };
   const [stats, listings, history, tradePosts, copies] = await Promise.all([
     getJson<CollectionMarketDetail["stats"]>(`/market/${encoded}/stats`),
-    getJson<{ items: RawListing[] }>(
-      `/market/${encoded}/listings?sortBy=price&sortDir=asc&limit=100`,
-    ),
+    listingsPage(slug, 0),
     getJson<{ points: CollectionMarketDetail["history"] }>(
       `/market/${encoded}/history?range=30d`,
     ),
@@ -619,18 +764,9 @@ export async function getCollectionMarketDetail(
     ).catch(() => null),
   ]);
   return {
+    split: false,
     stats,
-    listings: listings.items.map((item) => ({
-      price: item.price,
-      currency: item.currency,
-      usdPrice: item.usdPrice,
-      isQyop: item.isQyop,
-      serial: item.serial,
-      transferable: item.transferable,
-      seller: item.list?.profile?.nickname ?? null,
-      note: item.note,
-      createdAt: item.createdAt,
-    })),
+    listings: listings.items.map(toListing),
     history: history.points,
     tradePosts,
     copies: copies && {
@@ -648,7 +784,7 @@ export type PricedTier = (typeof PRICED_TIERS)[number];
 
 export type WalletHistoryRequest = {
   range: HistoryRange;
-  items: { slug: string; owned: number }[];
+  items: { slug: string; owned: number; reprint?: boolean }[];
   /** The wallet, to replay its transfers; without it, today's copies only. */
   address?: string;
 };
@@ -671,7 +807,13 @@ export type WalletHistoryResponse = {
    * Per collection, its price on its first record in the range and its
    * price now, for "biggest movers" lists.
    */
-  changes: { slug: string; fromDate: string; fromUsd: number; toUsd: number }[];
+  changes: {
+    slug: string;
+    reprint: boolean;
+    fromDate: string;
+    fromUsd: number;
+    toUsd: number;
+  }[];
 };
 
 type HistoryPoint = CollectionMarketDetail["history"][number];
@@ -710,6 +852,7 @@ type WalletTransfer = {
   /** UTC day, YYYY-MM-DD. */
   date: string;
   slug: string;
+  tokenId: string;
   /** +1 received, -1 sent. */
   delta: 1 | -1;
 };
@@ -724,7 +867,7 @@ type TransferLog = {
 type TransferPage = {
   results?: {
     transfer: { id: string; from: string; to: string; timestamp: string };
-    objekt: { slug: string; transferable: boolean };
+    objekt: { id: string; slug: string; transferable: boolean };
   }[];
   nextCursor?: { timestamp: string; id: string } | null;
 };
@@ -753,6 +896,7 @@ async function transferPage(
       id: transfer.id,
       date: transfer.timestamp.slice(0, 10),
       slug: objekt.slug,
+      tokenId: objekt.id,
       delta: transfer.to === address ? 1 : -1,
     });
   }
@@ -828,7 +972,9 @@ const RANGE_DAYS: Record<HistoryRange, number | null> = {
   all: null,
 };
 
+/** Each edition's history, by its editionKey. */
 async function fetchHistories(
+  snap: Snapshot,
   slugs: string[],
   range: HistoryRange,
 ): Promise<(HistoryPoint[] | null)[]> {
@@ -839,8 +985,14 @@ async function fetchHistories(
       (async () => {
         while (next < slugs.length) {
           const index = next++;
+          const key = slugs[index];
+          const { id: slug, reprint } = fromEditionKey(key);
           try {
-            results[index] = await getHistory(slugs[index], range);
+            // None of a reprint's record is its own, so don't ask for it.
+            const points = reprint ? [] : await getHistory(slug, range);
+            results[index] = isSplit(snap, key)
+              ? editionHistory(points, reprint, snap.market.get(key), utcDay())
+              : points;
           } catch {
             results[index] = null;
           }
@@ -901,6 +1053,19 @@ function pastPricer(
   };
 }
 
+/** Transfers with their slug as an editionKey. */
+async function byEdition(
+  snap: Snapshot,
+  transfers: WalletTransfer[],
+): Promise<WalletTransfer[]> {
+  const maybe = transfers.filter((t) => isSplit(snap, t.slug));
+  const reprints = await findReprints(maybe.map((t) => t.tokenId));
+  if (reprints.size === 0) return transfers;
+  return transfers.map((t) =>
+    reprints.has(t.tokenId) ? { ...t, slug: editionKey(t.slug, true) } : t,
+  );
+}
+
 /**
  * The wallet's value per day: each collection's price × copies owned. A day a
  * collection has no record (nothing listed) carries its last known price
@@ -908,10 +1073,14 @@ function pastPricer(
  */
 export async function getWalletHistory({
   range,
-  items,
+  items: requested,
   address,
 }: WalletHistoryRequest): Promise<WalletHistoryResponse> {
   const snap = await getSnapshot();
+  const items = requested.map(({ slug, owned, reprint }) => ({
+    slug: editionKey(slug, reprint),
+    owned,
+  }));
   const days = RANGE_DAYS[range];
   const since =
     days === null
@@ -919,11 +1088,14 @@ export async function getWalletHistory({
       : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const [results, transfers] = await Promise.all([
     fetchHistories(
+      snap,
       items.map((item) => item.slug),
       range,
     ),
     address
-      ? walletTransfers(address.toLowerCase(), since).catch(() => null)
+      ? walletTransfers(address.toLowerCase(), since)
+          .then((all) => all && byEdition(snap, all))
+          .catch(() => null)
       : null,
   ]);
 
@@ -945,7 +1117,7 @@ export async function getWalletHistory({
     pastSlugs.map((slug) => ({ slug, owned: 1 })),
     PAST_HISTORY_LIMIT,
   );
-  const pastResults = await fetchHistories(pastSlugs, range);
+  const pastResults = await fetchHistories(snap, pastSlugs, range);
 
   const dates = [
     ...new Set(
@@ -989,8 +1161,10 @@ export async function getWalletHistory({
     const price = pricers[i];
     if (!price || !points) return;
     const market = marketOf(item.slug);
+    const { id: slug, reprint } = fromEditionKey(item.slug);
     changes.push({
-      slug: item.slug,
+      slug,
+      reprint,
       fromDate: points[0].date,
       fromUsd: price.on(points[0]),
       toUsd: price.now,

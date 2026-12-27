@@ -39,6 +39,15 @@ export const objekts = pgTable("objekt", {
   serialEstimated: boolean("serial_estimated").notNull(),
 });
 
+// Which copies are reprints (RS), decided by our Base indexer for each objekt
+// minted into a reprinted season since the drop. The secondary indexer has no
+// such table, so read it through reprint-decisions.server.ts only. A copy
+// without a row is an original, or was minted in the last few minutes.
+export const reprintDecisions = pgTable("reprint_decision", {
+  tokenId: varchar("token_id").primaryKey(),
+  isReprint: boolean("is_reprint").notNull(),
+});
+
 export const transfers = pgTable("transfer", {
   id: varchar({ length: 36 }).primaryKey(),
   from: text().notNull(),

@@ -27,6 +27,7 @@ import {
   type Mover,
   movers,
   OTHER,
+  rowKey,
   SOLID,
   THIN,
 } from "./derive";
@@ -315,7 +316,7 @@ export function Portfolio({
         <Panel title="Most valuable">
           <ul className="divide-y divide-border">
             {d.priciest.slice(0, 8).map((c, i) => (
-              <li key={c.collectionId} className="py-1">
+              <li key={rowKey(c)} className="py-1">
                 <button
                   type="button"
                   onClick={() => openCollection(c)}
@@ -452,7 +453,7 @@ export function Portfolio({
             {d.unvalued.map((c) => (
               <button
                 type="button"
-                key={c.collectionId}
+                key={rowKey(c)}
                 title={shortName(c)}
                 onClick={() => openCollection(c)}
                 className="relative rounded-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -753,7 +754,7 @@ function MoverList({
       ) : (
         <ul className="space-y-2">
           {items.map((m) => (
-            <li key={m.collection.collectionId}>
+            <li key={rowKey(m.collection)}>
               <button
                 type="button"
                 onClick={() => openCollection(m.collection)}

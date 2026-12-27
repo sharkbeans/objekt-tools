@@ -11,7 +11,7 @@ import type {
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
 import { objektMatchesSearch } from "@/lib/objekt-search";
-import { isReprint } from "@/lib/reprint";
+import { editionKey, isReprint } from "@/lib/reprint";
 
 // Dark steps of the reference palette: categorical slots in fixed order,
 // status colors kept apart for up/down.
@@ -87,6 +87,10 @@ export const CONFIDENCE: Record<
     color: FEW,
   },
 };
+
+/** A name for a row: a collection's originals and reprints are two. */
+export const rowKey = (c: ValuedCollection) =>
+  editionKey(c.collectionId, c.reprint);
 
 const sellersNote = (c: ValuedCollection) =>
   c.sellersChecked
@@ -280,10 +284,12 @@ export function movers(
   history: WalletHistoryResponse | null,
 ): Mover[] {
   if (!history) return [];
-  const bySlug = new Map(rows.map((c) => [c.slug, c]));
+  const bySlug = new Map(
+    rows.map((c) => [editionKey(c.slug ?? "", c.reprint), c]),
+  );
   const out: Mover[] = [];
   for (const ch of history.changes) {
-    const c = bySlug.get(ch.slug);
+    const c = bySlug.get(editionKey(ch.slug, ch.reprint));
     // Only collections priced from the range's first day: a collection
     // first listed mid-range has no real "before" price.
     if (!c || ch.fromDate !== history.dates[0] || ch.fromUsd <= 0) continue;

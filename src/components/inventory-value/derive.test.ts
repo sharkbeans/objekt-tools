@@ -5,7 +5,7 @@ import {
   type ObjektFilterState,
 } from "@/components/objekt/objekt-filter-bar";
 import type { ValuedCollection } from "@/lib/inventory-value";
-import { filterCollections, ofEdition } from "./derive";
+import { filterCollections, movers, ofEdition, rowKey } from "./derive";
 
 function collection(
   member: string,
@@ -89,5 +89,38 @@ describe("ofEdition", () => {
     assert.deepEqual(nos("reprints"), ["101ZRS"]);
     assert.deepEqual(nos("originals"), ["101Z", "102A", "101Z"]);
     assert.equal(nos("all").length, 4);
+  });
+
+  it("tells copies of one collection apart", () => {
+    const original = collection("SeoYeon", "101Z", [5]);
+    const reprint = { ...collection("SeoYeon", "101Z", [1400]), reprint: true };
+    const both = [original, reprint];
+    assert.deepEqual(ofEdition(both, "reprints"), [reprint]);
+    assert.deepEqual(ofEdition(both, "originals"), [original]);
+    assert.notEqual(rowKey(original), rowKey(reprint));
+    const find = (search: string) =>
+      filterCollections(both, { ...defaultFilters, search });
+    assert.deepEqual(find("sy cc101rs"), [reprint]);
+  });
+});
+
+describe("movers", () => {
+  it("gives a move to the edition it's about", () => {
+    const original = { ...collection("SeoYeon", "101Z", [5]), slug: "a" };
+    const reprint = { ...original, reprint: true };
+    const change = { slug: "a", fromDate: "2026-12-01", fromUsd: 4, toUsd: 2 };
+    const history = {
+      dates: ["2026-12-01"],
+      priceFloorUsd: [0],
+      held: null,
+      changes: [
+        { ...change, reprint: true },
+        { ...change, reprint: false, toUsd: 8 },
+      ],
+    };
+    const [up, down] = movers([original, reprint], history);
+    assert.equal(up.collection, original);
+    assert.equal(up.changeUsd, 4);
+    assert.equal(down.collection, reprint);
   });
 });

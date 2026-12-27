@@ -22,6 +22,7 @@ import {
   filterCollections,
   groupBy,
   ofEdition,
+  rowKey,
   SOLID,
   THIN,
 } from "./derive";
@@ -62,7 +63,7 @@ export function Binder({
   // A search by serial narrows a collection to its matching copies; the
   // dialog still shows all of them.
   const byId = useMemo(
-    () => new Map(data.collections.map((c) => [c.collectionId, c])),
+    () => new Map(data.collections.map((c) => [rowKey(c), c])),
     [data],
   );
 
@@ -168,9 +169,9 @@ export function Binder({
               {(expanded ? g.collections : g.collections.slice(0, PREVIEW)).map(
                 (c) => (
                   <PriceCard
-                    key={c.collectionId}
+                    key={rowKey(c)}
                     c={c}
-                    full={byId.get(c.collectionId) ?? c}
+                    full={byId.get(rowKey(c)) ?? c}
                   />
                 ),
               )}

@@ -27,6 +27,8 @@ export type PricingCollection = {
   slug: string;
   /** Tells a reprint whose number looks like the original's. */
   collectionId?: string;
+  /** Tells one that has the original's collectionId, too. */
+  reprint?: boolean;
   artist: string;
   season: string;
   class: string;

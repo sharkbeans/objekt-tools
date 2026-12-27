@@ -19,7 +19,7 @@ import type {
   CollectionMarketDetail,
   ValuedCollection,
 } from "@/lib/inventory-value";
-import { isReprint } from "@/lib/reprint";
+import { editionKey, isReprint } from "@/lib/reprint";
 import { cn } from "@/lib/utils";
 import { ConfidenceBars } from "./confidence-bars";
 import { useMoney } from "./currency";
@@ -93,37 +93,39 @@ const apolloUrl = (slug: string) =>
 
 const detailCache = new Map<string, Promise<CollectionMarketDetail>>();
 
-function fetchDetail(slug: string) {
-  let promise = detailCache.get(slug);
+function fetchDetail(slug: string, reprint: boolean) {
+  const key = editionKey(slug, reprint);
+  let promise = detailCache.get(key);
   if (!promise) {
     promise = fetch(
-      `/api/inventory-value/detail?slug=${encodeURIComponent(slug)}`,
+      `/api/inventory-value/detail?slug=${encodeURIComponent(slug)}${reprint ? "&reprint=1" : ""}`,
     ).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? response.statusText);
       return body as CollectionMarketDetail;
     });
-    promise.catch(() => detailCache.delete(slug));
-    detailCache.set(slug, promise);
+    promise.catch(() => detailCache.delete(key));
+    detailCache.set(key, promise);
   }
   return promise;
 }
 
-function useDetail(slug: string | null) {
+function useDetail(slug: string | null, reprint: boolean) {
+  const key = slug && editionKey(slug, reprint);
   const [state, setState] = useState<{
-    slug: string | null;
+    key: string | null;
     detail: CollectionMarketDetail | null;
     error: string | null;
-  }>({ slug: null, detail: null, error: null });
+  }>({ key: null, detail: null, error: null });
   useEffect(() => {
     if (!slug) return;
     let live = true;
-    fetchDetail(slug).then(
-      (detail) => live && setState({ slug, detail, error: null }),
+    fetchDetail(slug, reprint).then(
+      (detail) => live && setState({ key, detail, error: null }),
       (e: unknown) =>
         live &&
         setState({
-          slug,
+          key,
           detail: null,
           error: e instanceof Error ? e.message : String(e),
         }),
@@ -131,8 +133,8 @@ function useDetail(slug: string | null) {
     return () => {
       live = false;
     };
-  }, [slug]);
-  return state.slug === slug ? state : { detail: null, error: null };
+  }, [key, slug, reprint]);
+  return state.key === key ? state : { detail: null, error: null };
 }
 
 function CollectionDetail({
@@ -143,7 +145,7 @@ function CollectionDetail({
   nickname: string;
 }) {
   const { format: usd } = useMoney();
-  const { detail, error } = useDetail(c.slug);
+  const { detail, error } = useDetail(c.slug, c.reprint);
   const serials = [...c.serials].sort((a, b) => a.serial - b.serial);
   const copies = detail?.copies?.total ?? c.copiesInExistence;
 
@@ -339,6 +341,12 @@ function Market({
               sub="of copies"
             />
           </dl>
+          {detail.split && (
+            <p className="text-xs text-muted-foreground">
+              {isReprint(c) ? "Reprints" : "Originals"} only. objekt.top lists
+              originals and reprints together, so its own numbers differ.
+            </p>
+          )}
         </section>
 
         {history.length > 1 && (
