@@ -1,6 +1,7 @@
 import { parseOffering } from "@/lib/discord/match";
 import type { ParsedItem } from "@/lib/paste-parser";
-import { getSeasonPrefix, stripVariantSuffix } from "@/lib/season-prefix";
+import { slotNumber } from "@/lib/reprint";
+import { getSeasonPrefix } from "@/lib/season-prefix";
 import { parseTradeSearchShortcuts } from "@/lib/trade/trade-search-shortcuts";
 
 /**
@@ -44,8 +45,9 @@ export function matchesDeskQuery(item: ParsedItem, query: DeskQuery): boolean {
         (!wanted.member ||
           wanted.member.toLowerCase() === member?.toLowerCase()) &&
         wanted.season?.toLowerCase() === season?.toLowerCase() &&
-        stripVariantSuffix(wanted.collectionNo ?? "").toLowerCase() ===
-          stripVariantSuffix(collectionNo ?? "").toLowerCase(),
+        // An original and its reprint match each other: see `objektKey`.
+        slotNumber(wanted.collectionNo ?? "") ===
+          slotNumber(collectionNo ?? ""),
     );
   }
   if (query.members.size > 0) {

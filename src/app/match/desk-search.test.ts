@@ -35,6 +35,18 @@ test("bare codes work without a member, and variants share collection identity",
   assert.deepEqual(find("sy cc344z"), ["SeoYeon CC344"]);
 });
 
+test("an original and its reprint are found by either code", () => {
+  const both = parseOffering("SeoYeon A101\nSeoYeon A101 RS\nSeoYeon A102");
+  for (const search of ["seoyeon a101", "a101", "seoyeon a101rs"])
+    assert.deepEqual(
+      both
+        .filter((card) => matchesDeskQuery(card, parseDeskQuery(search)))
+        .map(deskLabel),
+      ["SeoYeon A101", "SeoYeon A101RS"],
+      search,
+    );
+});
+
 test("member, season, partial-code and empty searches still work", () => {
   assert.equal(find("sy").length, 4);
   assert.equal(find("aa").length, 2);
