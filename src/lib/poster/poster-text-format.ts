@@ -1,12 +1,13 @@
 import type { PosterData } from "@/components/poster/poster-canvas";
 import type { ResolvedPosterItem } from "@/lib/poster/poster-resolver";
+import { collectionCode } from "@/lib/reprint";
 import { getSeasonPrefix, stripVariantSuffix } from "@/lib/season-prefix";
 
 // The trailing A/Z on a collectionNo is the online/offline variant marker.
 // It's noise in a pasted trade list — "CC101" is what people write.
 function itemCode(item: ResolvedPosterItem): string | null {
   if (item.entry) {
-    return `${getSeasonPrefix(item.entry.season)}${stripVariantSuffix(item.entry.collectionNo)}`;
+    return `${getSeasonPrefix(item.entry.season)}${collectionCode(item.entry)}`;
   }
   const { parsed } = item;
   if (parsed.freeform || parsed.isAny) return null;

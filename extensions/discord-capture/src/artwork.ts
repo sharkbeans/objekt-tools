@@ -1,5 +1,5 @@
 import { type ObjektKeyParts, objektKey } from "@/lib/discord/match";
-import { stripVariantSuffix } from "@/lib/season-prefix";
+import { collectionCode, slotNumber, stripVariantSuffix } from "@/lib/reprint";
 import { APP_ORIGIN } from "./app-origin";
 
 /**
@@ -92,7 +92,7 @@ export function cardArt(url: string): string {
 export function artworkUrl(item: ObjektKeyParts): string {
   const params = new URLSearchParams({
     season: item.season ?? "",
-    q: stripVariantSuffix(item.collectionNo ?? ""),
+    q: slotNumber(item.collectionNo ?? ""),
   });
   if (item.member) params.set("member", item.member);
   return `${ARTWORK_ENDPOINT}?${params}`;
@@ -121,7 +121,11 @@ export function pickArtwork(
     const r = row as Record<string, unknown>;
     if (
       typeof r.collectionNo !== "string" ||
-      stripVariantSuffix(r.collectionNo).toLowerCase() !== number
+      collectionCode({
+        collectionNo: r.collectionNo,
+        collectionId:
+          typeof r.collectionId === "string" ? r.collectionId : null,
+      }).toLowerCase() !== number
     )
       continue;
     if (

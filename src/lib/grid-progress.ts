@@ -1,19 +1,102 @@
 import { type Edition, getCollectionEdition } from "@/lib/edition";
+import { collectionCode, isReprint, slotNumber } from "@/lib/reprint";
+
+type SlotCard = {
+  collectionNo: string;
+  collectionId?: string;
+  ownedCount: number;
+};
+
+/** One grid position: a number, and every card that can fill it. */
+export type GridSlot<T> = {
+  /** The original where the slot has one — what a hunt asks for. */
+  collection: T;
+  /** The card to draw: the original, unless only the reprint is owned. */
+  shown: T;
+  /** Original first, then its reprint. */
+  variants: T[];
+  /** Copies of any of them. */
+  ownedCount: number;
+};
+
+/**
+ * A slot takes the original FCO or its reprint, and Cosmo lets one grid mix
+ * them, so everything about a grid is counted per slot and never per card.
+ * Slots keep the order their first card came in.
+ */
+export function foldGridSlots<T extends SlotCard>(
+  firsts: readonly T[],
+): GridSlot<T>[] {
+  const byNumber = new Map<string, T[]>();
+  for (const card of firsts) {
+    const number = slotNumber(card.collectionNo);
+    const group = byNumber.get(number);
+    if (group) group.push(card);
+    else byNumber.set(number, [card]);
+  }
+  return [...byNumber.values()].map((group) => {
+    const variants = [
+      ...group.filter((c) => !isReprint(c)),
+      ...group.filter((c) => isReprint(c)),
+    ];
+    return {
+      collection: variants[0],
+      shown: variants.find((c) => c.ownedCount > 0) ?? variants[0],
+      variants,
+      ownedCount: variants.reduce((sum, c) => sum + c.ownedCount, 0),
+    };
+  });
+}
 
 // Copies consumed by past grids stay in the wallet (grid-locked, not
 // burned), so usable copies of an FCO = ownedCount - gridded. The number of
 // full sets currently griddable is the scarcest FCO's usable count.
-export function computeGriddable(
-  firsts: { ownedCount: number }[],
-  gridded: number,
+//
+// `gridded` counts original and RS rewards together: whichever cards a grid
+// used, it took one from every slot.
+export function computeGriddable(firsts: SlotCard[], gridded: number): number {
+  const slots = foldGridSlots(firsts);
+  if (slots.length === 0) return 0;
+  return Math.max(0, Math.min(...slots.map((s) => s.ownedCount - gridded)));
+}
+
+/**
+ * How many of the craftable grids would pay out an RS Special, because there
+ * are not enough originals left to fill every slot of them.
+ *
+ * Past RS grids may have used up originals too, and nothing records which
+ * cards went in. They are taken to have used reprints first, which is certain
+ * whenever no RS grid has been made yet.
+ */
+export function computeReprintGriddable(
+  firsts: SlotCard[],
+  specials: (Omit<SlotCard, "ownedCount"> & { gridMintCount: number })[],
 ): number {
-  if (firsts.length === 0) return 0;
-  return Math.max(0, Math.min(...firsts.map((c) => c.ownedCount - gridded)));
+  const minted = (reprint: boolean) =>
+    specials
+      .filter((c) => isReprint(c) === reprint)
+      .reduce((sum, c) => sum + c.gridMintCount, 0);
+  const originalGrids = minted(false);
+  const reprintGrids = minted(true);
+  const griddable = computeGriddable(firsts, originalGrids + reprintGrids);
+  if (griddable === 0) return 0;
+
+  const allOriginal = Math.min(
+    ...foldGridSlots(firsts).map(({ variants }) => {
+      const owned = (reprint: boolean) =>
+        variants
+          .filter((c) => isReprint(c) === reprint)
+          .reduce((sum, c) => sum + c.ownedCount, 0);
+      const spentOnReprintGrids = Math.max(0, reprintGrids - owned(true));
+      return owned(false) - originalGrids - spentOnReprintGrids;
+    }),
+  );
+  return griddable - Math.max(0, Math.min(griddable, allOriginal));
 }
 
 export type HuntRow<T> = {
   collection: T;
-  /** Copies not already spent on past grids. */
+  /** Copies not already spent on past grids, original and RS together. */
   usable: number;
   /** Copies still missing for the next grid. */
   needed: number;
@@ -25,13 +108,13 @@ export type HuntRow<T> = {
  * the user is stacking up for another grid on top of ones they can already
  * craft. The grid dialog's rows, and the wants of a saved hunt.
  */
-export function computeHuntRows<T extends { ownedCount: number }>(
+export function computeHuntRows<T extends SlotCard>(
   firsts: T[],
   gridded: number,
 ): HuntRow<T>[] {
   const target = computeGriddable(firsts, gridded) + 1;
-  return firsts.map((collection) => {
-    const usable = collection.ownedCount - gridded;
+  return foldGridSlots(firsts).map(({ collection, ownedCount }) => {
+    const usable = ownedCount - gridded;
     return { collection, usable, needed: Math.max(0, target - usable) };
   });
 }
@@ -62,9 +145,13 @@ export function getGridSlots(edition: number) {
 }
 
 // FCO collectionNo carries a trailing A/Z variant letter (e.g. "101Z") that's
-// meaningless to a user picking a slot — strip it for display.
-export function formatSlotSerial(collectionNo: string): string {
-  return collectionNo.replace(/[A-Za-z]$/, "");
+// meaningless to a user picking a slot — strip it for display. A reprint reads
+// "101 RS".
+export function formatSlotSerial(card: {
+  collectionNo: string;
+  collectionId?: string;
+}): string {
+  return collectionCode(card).replace(/RS$/, " RS");
 }
 
 type OfferableInput = {
@@ -151,15 +238,20 @@ export function computeOfferableDupes<T extends OfferableInput>(
     const reserve =
       edition === activeEdition ? Math.max(1, griddable) : griddable;
 
-    for (const c of firsts) {
-      const usable = Math.max(0, c.ownedCount - gridded);
-      // `min` against transferableCount holds back the *non*-transferable
-      // copies first to satisfy the reserve — they can't be traded anyway,
-      // so spending them on the reserve frees up more tradeable ones.
-      offerable.push({
-        collection: c,
-        offerable: Math.max(0, Math.min(c.transferableCount, usable - reserve)),
+    for (const slot of foldGridSlots(firsts)) {
+      // Shared by the slot's cards, so an original and its reprint are never
+      // both offered when only one of them is spare. Reprints go first:
+      // keeping the originals keeps an all-original grid possible.
+      let spare = Math.max(0, slot.ownedCount - gridded) - reserve;
+      const rows = [...slot.variants].reverse().map((c) => {
+        // `min` against transferableCount holds back the *non*-transferable
+        // copies first to satisfy the reserve — they can't be traded anyway,
+        // so spending them on the reserve frees up more tradeable ones.
+        const count = Math.max(0, Math.min(c.transferableCount, spare));
+        spare -= count;
+        return { collection: c, offerable: count };
       });
+      offerable.push(...rows.reverse());
     }
   }
 

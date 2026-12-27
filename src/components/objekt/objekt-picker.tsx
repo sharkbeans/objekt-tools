@@ -53,7 +53,7 @@ async function fetchByFilters(
 
 function parseSeasonPrefixQuery(query: string): URLSearchParams | null {
   const terms = query.trim().split(/\s+/);
-  const collectionNoRe = /^([A-Za-z]*)(\d{3})[azAZ]?$/i;
+  const collectionNoRe = /^([A-Za-z]*)(\d{3})[azAZ]?(?:RS)?$/i;
 
   let seasonPrefix: string | null = null;
   let collectionNoDigits: string | null = null;

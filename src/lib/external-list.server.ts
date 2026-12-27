@@ -5,6 +5,7 @@ import {
   parseExternalListLink,
 } from "@/lib/external-list";
 import { isRateLimited } from "@/lib/rate-limit";
+import { stripVariantSuffix, variantLetter } from "@/lib/reprint";
 import { createServerCache } from "@/lib/server-cache";
 
 const FETCH_TIMEOUT_MS = 12_000;
@@ -129,23 +130,24 @@ export function normalizeExternalListItem(
   const member = string(entry.member);
   const season = string(entry.season);
   const rawNo = string(entry.collectionNo);
-  const match = rawNo?.match(/^(\d{3})([aAzZ])?$/);
-  if (!member || !season || !match) return null;
+  const code = rawNo ? stripVariantSuffix(rawNo) : "";
+  if (!member || !season || !rawNo || !/^\d{3}(?:RS)?$/.test(code)) return null;
+  const letter = variantLetter(rawNo);
 
   const declared = entry.onOffline;
   const onOffline =
     declared === "online" || declared === "offline"
       ? declared
-      : match[2]?.toLowerCase() === "a"
+      : letter === "a"
         ? "online"
-        : match[2]?.toLowerCase() === "z"
+        : letter === "z"
           ? "offline"
           : undefined;
 
   return {
     member,
     season,
-    collectionNo: match[1],
+    collectionNo: code,
     ...(onOffline ? { onOffline } : {}),
     imageUrl: imageUrl(entry.thumbnailImage) ?? imageUrl(entry.frontImage),
   };

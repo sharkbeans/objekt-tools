@@ -10,13 +10,14 @@ import {
 } from "@/lib/edition";
 import { compareSeasons } from "@/lib/filter-options";
 import { resolveMemberCasing } from "@/lib/filters";
-import { getGridSlots } from "@/lib/grid-progress";
+import { foldGridSlots, getGridSlots } from "@/lib/grid-progress";
 import { getGridRank } from "@/lib/progress/grid-rank";
 import {
   CosmoUnavailableError,
   type GridMemberProgressCollection,
   loadGridMemberProgress,
 } from "@/lib/progress/member-progress";
+import { isReprint } from "@/lib/reprint";
 import { decodeRouteParam } from "@/lib/route-params";
 
 export const runtime = "nodejs";
@@ -187,20 +188,25 @@ export async function GET(
     const firsts = entry?.firsts ?? [];
     const specials = entry?.specials ?? [];
     const special =
-      specials.find((s) => s.ownedCount > 0) ?? specials[0] ?? null;
-    const owned = firsts.filter((c) => c.ownedCount > 0).length;
+      specials.find((s) => s.ownedCount > 0) ??
+      specials.find((s) => !isReprint(s)) ??
+      specials[0] ??
+      null;
+    // One cell per number: an original and its reprint fill the same slot.
+    const filled = foldGridSlots(firsts);
+    const owned = filled.filter((slot) => slot.ownedCount > 0).length;
 
     const slots = getGridSlots(edition);
     const cells: BoardCell[][] = Array.from({ length: 3 }, () =>
       Array<BoardCell>(3).fill(null),
     );
-    firsts.slice(0, slots.length).forEach((c, i) => {
+    filled.slice(0, slots.length).forEach(({ shown }, i) => {
       const [row, col] = slots[i];
-      cells[row - 1][col - 1] = { kind: "first", collection: c };
+      cells[row - 1][col - 1] = { kind: "first", collection: shown };
     });
     cells[1][1] = special ? { kind: "special", collection: special } : null;
 
-    return { edition, owned, total: firsts.length, cells };
+    return { edition, owned, total: filled.length, cells };
   });
 
   const totalOwned = boards.reduce((sum, b) => sum + b.owned, 0);

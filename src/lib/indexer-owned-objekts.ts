@@ -30,6 +30,7 @@ import {
   resolveObjektMemberAlias,
 } from "@/lib/objekt-search";
 import { fetchOwnedObjekts } from "@/lib/objekt-top-api";
+import { isReprint } from "@/lib/reprint";
 import { createServerCache } from "@/lib/server-cache";
 
 // Every read keyed by an owner address goes to the remote indexer first and,
@@ -476,7 +477,10 @@ export async function expandAzGroupPublicCollectionIds(
   const base = collectionNo.slice(0, -1);
 
   const twins = await mirror
-    .select({ collectionId: collections.collectionId })
+    .select({
+      collectionId: collections.collectionId,
+      collectionNo: collections.collectionNo,
+    })
     .from(collections)
     .where(
       and(
@@ -490,7 +494,15 @@ export async function expandAzGroupPublicCollectionIds(
     );
 
   return [
-    ...new Set([collectionId, ...twins.map((twin) => twin.collectionId)]),
+    ...new Set([
+      collectionId,
+      // A reprint can share the number without being the same card.
+      ...twins
+        .filter(
+          (twin) => isReprint(twin) === isReprint({ ...row, collectionId }),
+        )
+        .map((twin) => twin.collectionId),
+    ]),
   ];
 }
 

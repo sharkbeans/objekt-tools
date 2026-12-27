@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  computeGriddable,
   computeHuntRows,
   computeOfferableDupes,
+  computeReprintGriddable,
   computeSavedHunt,
   editionBoard,
+  foldGridSlots,
+  formatSlotSerial,
 } from "@/lib/grid-progress";
 
 type Counts = { owned: number; transferable?: number; gridMints?: number };
@@ -360,5 +364,111 @@ describe("computeSavedHunt", () => {
       offers: ["cream02-seoyeon-101"],
     });
     assert.deepEqual(hunt.offers, []);
+  });
+});
+
+describe("grids mixing originals and reprints", () => {
+  type Pair = { og?: number; rs?: number };
+  const slots = (counts: Pair | ((slot: number) => Pair)) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const { og = 0, rs = 0 } =
+        typeof counts === "function" ? counts(101 + i) : counts;
+      return [
+        // RS sorts ahead of Z, as the catalog delivers them.
+        collection(`${101 + i}RS`, "First", { owned: rs }),
+        collection(`${101 + i}Z`, "First", { owned: og }),
+      ];
+    }).flat();
+  const reward = (no: string, gridMints: number) =>
+    collection(no, "Special", { owned: gridMints, gridMints });
+
+  it("stays an eight-slot board, originals first", () => {
+    const folded = foldGridSlots(slots({ og: 1, rs: 1 }));
+    assert.equal(folded.length, 8);
+    assert.deepEqual(
+      folded[0].variants.map((c) => c.collectionNo),
+      ["101Z", "101RS"],
+    );
+    assert.equal(folded[0].ownedCount, 2);
+  });
+
+  it("draws the reprint only where the original isn't owned", () => {
+    const folded = foldGridSlots(
+      slots((n) => (n === 101 ? { rs: 1 } : n === 102 ? { og: 1, rs: 1 } : {})),
+    );
+    assert.deepEqual(
+      folded.slice(0, 3).map((s) => s.shown.collectionNo),
+      ["101RS", "102Z", "103Z"],
+    );
+  });
+
+  it("releasing reprints changes nothing for someone who owns none", () => {
+    const before = slots({ og: 2 }).filter((c) => c.collectionNo.endsWith("Z"));
+    const after = slots({ og: 2 });
+    assert.equal(computeGriddable(before, 0), 2);
+    assert.equal(computeGriddable(after, 0), 2);
+    assert.equal(computeReprintGriddable(after, []), 0);
+    assert.deepEqual(computeOfferableDupes(after), []);
+    assert.deepEqual(
+      computeHuntRows(after, 0).map((r) => r.collection.collectionNo),
+      computeHuntRows(before, 0).map((r) => r.collection.collectionNo),
+    );
+  });
+
+  it("one reprint completes a grid, which then pays out RS", () => {
+    const cards = slots((n) => (n === 105 ? { rs: 1 } : { og: 1 }));
+    assert.equal(computeGriddable(cards, 0), 1);
+    assert.equal(computeReprintGriddable(cards, []), 1);
+  });
+
+  it("counts an all-original grid apart from a mixed one", () => {
+    const cards = slots((n) => (n === 105 ? { og: 1, rs: 1 } : { og: 2 }));
+    assert.equal(computeGriddable(cards, 0), 2);
+    assert.equal(computeReprintGriddable(cards, []), 1);
+  });
+
+  it("an RS grid spends a copy from every slot", () => {
+    // Two copies per slot, one mixed grid already made.
+    const cards = slots((n) => (n === 105 ? { og: 1, rs: 1 } : { og: 2 }));
+    const rewards = [reward("201Z", 0), reward("201RS", 1)];
+    const board = editionBoard([...cards, ...rewards], 1);
+    assert.equal(board.gridded, 1);
+    assert.equal(computeGriddable(board.firsts, board.gridded), 1);
+    // The spent copies were the reprint and seven originals.
+    assert.equal(computeReprintGriddable(board.firsts, board.specials), 0);
+  });
+
+  it("asks for one card per empty slot, the original", () => {
+    const rows = computeHuntRows(
+      slots((n) => (n <= 103 ? {} : n === 104 ? { rs: 1 } : { og: 1 })),
+      0,
+    ).filter((r) => r.needed > 0);
+    assert.deepEqual(
+      rows.map((r) => r.collection.collectionNo),
+      ["101Z", "102Z", "103Z"],
+    );
+  });
+
+  it("offers one spare once, and the reprint before the original", () => {
+    const spare = offerableBySlot(
+      computeOfferableDupes(
+        slots((n) => (n === 101 ? { og: 1, rs: 1 } : { og: 1 })),
+      ),
+    );
+    assert.deepEqual(spare, { "101RS": 1 });
+  });
+
+  it("never offers more than a slot has spare", () => {
+    const spare = offerableBySlot(
+      computeOfferableDupes(
+        slots((n) => (n === 101 ? { og: 3, rs: 1 } : { og: 1 })),
+      ),
+    );
+    assert.deepEqual(spare, { "101RS": 1, "101Z": 2 });
+  });
+
+  it("labels a reprint's slot", () => {
+    assert.equal(formatSlotSerial({ collectionNo: "101Z" }), "101");
+    assert.equal(formatSlotSerial({ collectionNo: "101ZRS" }), "101 RS");
   });
 });

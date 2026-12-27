@@ -19,6 +19,7 @@ import {
   type LadderRung,
 } from "@/lib/progress/grid-rank-ladder";
 import type { ProgressCollection } from "@/lib/progress/types";
+import { isReprint } from "@/lib/reprint";
 import { sectionAbsoluteUrl } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { GridBoard } from "./grid-board";
@@ -421,10 +422,13 @@ export function GridSection({
           numeric: true,
         }),
       );
-      entry.specials.sort((a, b) =>
-        a.collectionNo.localeCompare(b.collectionNo, undefined, {
-          numeric: true,
-        }),
+      // Originals ahead of reprints, so the board opens on the usual reward.
+      entry.specials.sort(
+        (a, b) =>
+          Number(isReprint(a)) - Number(isReprint(b)) ||
+          a.collectionNo.localeCompare(b.collectionNo, undefined, {
+            numeric: true,
+          }),
       );
     }
     return map;

@@ -1,7 +1,8 @@
 import type { ObjektEntry } from "@/lib/cosmo/types";
 import { anyWantLabel } from "@/lib/objekt-label";
 import type { ResolvedPosterItem } from "@/lib/poster/poster-resolver";
-import { getSeasonPrefix, stripVariantSuffix } from "@/lib/season-prefix";
+import { collectionCode } from "@/lib/reprint";
+import { getSeasonPrefix } from "@/lib/season-prefix";
 
 /** Build a poster want item from an ANY-filter want (no specific objekt). */
 export function makeAnyWantItem(want: {
@@ -36,8 +37,8 @@ export function makePosterItem(entry: ObjektEntry): ResolvedPosterItem {
     parsed: {
       member: entry.member,
       season: entry.season,
-      collectionNo: stripVariantSuffix(entry.collectionNo),
-      raw: `${entry.member} ${getSeasonPrefix(entry.season)}${stripVariantSuffix(entry.collectionNo)}`,
+      collectionNo: collectionCode(entry),
+      raw: `${entry.member} ${getSeasonPrefix(entry.season)}${collectionCode(entry)}`,
       ...(entry.serial != null ? { serial: String(entry.serial) } : {}),
     },
     entry,

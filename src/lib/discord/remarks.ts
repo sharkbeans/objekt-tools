@@ -1,4 +1,5 @@
 import { objektKey } from "@/lib/discord/match";
+import { normalizeReprints } from "@/lib/reprint";
 import { seasonPrefixMap } from "@/lib/season-prefix";
 
 /**
@@ -29,8 +30,9 @@ export interface ObjektRemark {
   text: string;
 }
 
-const COLLECTION_TOKEN = /^[A-Za-z]{0,3}\d{3}[azAZ]?$/;
-const RANGE_TOKEN = /^[a-z]{0,3}\d{3}[az]?-[a-z]{0,3}\d{3}[az]?$/i;
+const COLLECTION_TOKEN = /^[A-Za-z]{0,3}\d{3}[azAZ]?(?:RS)?$/i;
+const RANGE_TOKEN =
+  /^[a-z]{0,3}\d{3}[az]?(?:rs)?-[a-z]{0,3}\d{3}[az]?(?:rs)?$/i;
 const PRICE_ONLY = /^(?:\$\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\$)$/;
 const SECTION_WORD = /^(have|haves|want|wants|wts|wtb|wtt)$/;
 // Bullets and pipes group a line ("Seoyeon: <fcos> • <dcos>") rather than
@@ -112,7 +114,7 @@ export function extractRemarks(
 
   let lastMember: string | null = null;
   for (const raw of body.split("\n")) {
-    const line = raw.trim();
+    const line = normalizeReprints(raw.trim());
     if (!line || line.startsWith("http")) continue;
 
     // Which member does this line concern? Codes inherit the member named on
@@ -136,7 +138,7 @@ export function extractRemarks(
 
     for (const code of codes) {
       const cleaned = code.replace(/[.,:;()]+$/, "");
-      const match = cleaned.match(/^([A-Za-z]{0,3})(\d{3})([azAZ]?)$/);
+      const match = cleaned.match(/^([A-Za-z]{0,3})(\d{3})([azAZ]?(?:RS)?)$/);
       if (!match) continue;
       const season = seasonPrefixMap[match[1].toUpperCase()];
       if (!season) continue;

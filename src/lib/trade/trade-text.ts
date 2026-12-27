@@ -1,5 +1,6 @@
 import { compareMembers, compareSeasons } from "@/lib/filter-options";
 import { anyWantLabel, type ObjektLabelItem } from "@/lib/objekt-label";
+import { collectionCode } from "@/lib/reprint";
 import { getSeasonPrefix, stripVariantSuffix } from "@/lib/season-prefix";
 
 /**
@@ -32,7 +33,7 @@ function compareTradeItems(a: TradeTextItem, b: TradeTextItem) {
 function objektCode(item: TradeTextItem) {
   if (item.collectionNo) {
     const prefix = getSeasonPrefix(item.season);
-    return `${prefix}${stripVariantSuffix(item.collectionNo)}`;
+    return `${prefix}${collectionCode({ ...item, collectionNo: item.collectionNo })}`;
   }
   return item.collectionId || "Unknown";
 }

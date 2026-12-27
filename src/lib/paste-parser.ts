@@ -26,9 +26,11 @@
  *    #1 or #20x after a token → serial/copy number
  *    BB117-BB120 → expanded to 4 items
  *    Bare 3-digit numbers inherit the season prefix from the same line
+ *    A101RS, A101 RS, A101 (RS), RS A101 → reprints (see lib/reprint.ts)
  */
 
 import { membersByArtist, shortformMembers } from "@/lib/filters";
+import { normalizeReprints } from "@/lib/reprint";
 import { sanitizeNoteText } from "@/lib/sanitize-text";
 import { seasonPrefixMap } from "@/lib/season-prefix";
 
@@ -41,7 +43,7 @@ const defaultOnOfflineByPrefix: Record<string, "online" | "offline"> = {
 export interface ParsedItem {
   member: string | null; // resolved member name, null for "any member" wants
   season: string; // resolved season e.g. "Binary02"
-  collectionNo: string; // raw digits e.g. "345"
+  collectionNo: string; // digits, plus RS for a reprint: "345", "101RS"
   raw: string; // original text for error display
   quantity?: number; // e.g. 3 from "x3" or "(3)"
   serial?: string; // user-specified serial/copy, e.g. "1", "20x"
@@ -73,8 +75,8 @@ function resolveMember(text: string, atLineStart = true): string | null {
 
 // Matches a season-prefix + 3-digit collection number, optional trailing a/z.
 // Also supports future generation shorthand like D2101Z -> Divine02 101Z.
-const collectionRe = /^([A-Za-z]*)(\d{3})([azAZ]?)$/i;
-const generatedCollectionRe = /^([A-Za-z])([2-9])(\d{3})([azAZ]?)$/i;
+const collectionRe = /^([A-Za-z]*)(\d{3})([azAZ]?)(RS)?$/i;
+const generatedCollectionRe = /^([A-Za-z])([2-9])(\d{3})([azAZ]?)(RS)?$/i;
 
 interface ParsedCollection {
   season: string;
@@ -100,7 +102,7 @@ function parseCollectionToken(token: string): ParsedCollection | null {
           : (defaultOnOfflineByPrefix[prefix] ?? null);
     return {
       season,
-      digits: generatedMatch[3],
+      digits: `${generatedMatch[3]}${generatedMatch[5] ? "RS" : ""}`,
       prefix,
       onOffline,
     };
@@ -109,7 +111,7 @@ function parseCollectionToken(token: string): ParsedCollection | null {
   const m = token.match(collectionRe);
   if (!m) return null;
   const prefix = m[1].toUpperCase();
-  const digits = m[2];
+  const digits = `${m[2]}${m[4] ? "RS" : ""}`;
   const suffix = m[3].toLowerCase();
   const season = prefix ? seasonPrefixMap[prefix] : null;
   if (prefix && !season) return null; // unknown prefix
@@ -153,7 +155,7 @@ function parseSeasonToken(
   token: string,
   next: string | undefined,
 ): string | null {
-  if (!next || !/^\d{3}[azAZ]?$/.test(next)) return null;
+  if (!next || !/^\d{3}[azAZ]?(?:RS)?$/.test(next)) return null;
 
   const prefixMatch = token.match(/^[A-Za-z]{1,9}$/);
   if (prefixMatch && (token.length > 1 || token === token.toUpperCase())) {
@@ -285,7 +287,7 @@ function parseQuantityToken(token: string): number | null {
  */
 function normalizeItemLine(line: string): string {
   return (
-    line
+    normalizeReprints(line)
       // Multiplication sign → ASCII x, so x3 / (x3) parse identically.
       .replace(/×/g, "x")
       // Full-width parentheses from CJK keyboards: "CC201（for CC202）".
@@ -295,7 +297,7 @@ function normalizeItemLine(line: string): string {
       .replace(/([☀🌸🍁❄]️?)\s+(\d{2})(?!\d)/gu, "$1$2")
       // One number shared by several prefixes: "e/bb/cc402" → "e402 bb402 cc402".
       .replace(
-        /\b((?:[A-Za-z]{1,3}\/)+[A-Za-z]{1,3})(\d{3}[azAZ]?)\b/g,
+        /\b((?:[A-Za-z]{1,3}\/)+[A-Za-z]{1,3})(\d{3}[azAZ]?(?:RS)?)\b/g,
         (_, prefixes: string, digits: string) =>
           prefixes
             .split("/")
@@ -308,21 +310,21 @@ function normalizeItemLine(line: string): string {
       // "Kotone/Hayeon AA365". A slash between two words is kept, so prose
       // such as "and/or" is left alone.
       .replace(
-        /(\d{3}[azAZ]?(?:x\d+)?)[/.](?=[A-Za-z]{0,3}\d{3}(?:[azAZ]|x\d+)?\b)/g,
+        /(\d{3}[azAZ]?(?:RS)?(?:x\d+)?)[/.](?=[A-Za-z]{0,3}\d{3}[azAZ]?(?:RS)?(?:x\d+)?\b)/g,
         "$1 ",
       )
       .replace(/\b([A-Za-z]+)\/(?=[A-Za-z]+\b)/g, (whole, name: string) =>
         resolveMember(name) ? `${name} ` : whole,
       )
       // Annotation glued to a code: "CC108(2)", "aa402($100)", "CC601(unscanned)".
-      .replace(/(\d{3}[azAZ]?)\(/g, "$1 (")
+      .replace(/(\d{3}[azAZ]?(?:RS)?)\(/g, "$1 (")
       // Collapse spaces around a range separator between two collection codes.
       .replace(
-        /([A-Za-z]{0,3}\d{3}[azAZ]?)\s*[-~]\s*([A-Za-z]{0,3}\d{3}[azAZ]?)/g,
+        /([A-Za-z]{0,3}\d{3}[azAZ]?(?:RS)?)\s*[-~]\s*([A-Za-z]{0,3}\d{3}[azAZ]?(?:RS)?)/g,
         "$1-$2",
       )
       // Detach a trailing quantity fused onto a collection code.
-      .replace(/([A-Za-z]{1,3}\d{3}[azAZ]?)x(\d+)\b/gi, "$1 x$2")
+      .replace(/([A-Za-z]{1,3}\d{3}[azAZ]?(?:RS)?)x(\d+)\b/gi, "$1 x$2")
   );
 }
 
@@ -461,7 +463,7 @@ function parseLine(
 
       // ── Range expansion: BB117-BB120 or BB117~BB120 ──────────────────────
       const rangeMatch = token.match(
-        /^([A-Za-z]*)(\d{3})[azAZ]?[-~][A-Za-z]*(\d{3})[azAZ]?$/i,
+        /^([A-Za-z]*)(\d{3})[azAZ]?(?:RS)?[-~][A-Za-z]*(\d{3})[azAZ]?(RS)?$/i,
       );
       if (rangeMatch) {
         const prefix = rangeMatch[1].toUpperCase();
@@ -473,7 +475,7 @@ function parseLine(
             : currentSeason;
         if (season && end >= start && end - start < 50) {
           for (let n = start; n <= end; n++) {
-            const digits = String(n).padStart(3, "0");
+            const digits = `${String(n).padStart(3, "0")}${rangeMatch[4] ? "RS" : ""}`;
             emit(
               {
                 season,
@@ -525,13 +527,13 @@ function parseLine(
 
       // ── Bare 3-digit number inheriting current season ────────────────────
       // e.g. "Hayeon bb101 102 104" → 102/104 inherit Binary02
-      const bareDigitsMatch = token.match(/^(\d{3})([azAZ]?)$/);
+      const bareDigitsMatch = token.match(/^(\d{3})([azAZ]?)(RS)?$/);
       if (bareDigitsMatch && currentSeason) {
         const suffix = bareDigitsMatch[2].toLowerCase();
         emit(
           {
             season: currentSeason,
-            collectionNo: bareDigitsMatch[1],
+            collectionNo: `${bareDigitsMatch[1]}${bareDigitsMatch[3] ? "RS" : ""}`,
             ...(suffix === "a"
               ? { onOffline: "online" as const }
               : suffix === "z"
