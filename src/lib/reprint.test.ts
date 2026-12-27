@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { objektKey } from "@/lib/discord/match";
 import { extractPricing } from "@/lib/discord/price";
 import { extractRemarks } from "@/lib/discord/remarks";
@@ -11,6 +11,7 @@ import { objektMatchesSearch } from "@/lib/objekt-search";
 import { parsePastedTrade } from "@/lib/paste-parser";
 import { groupAzVariants } from "@/lib/progress/az-groups";
 import { isCollectionProgressCountable } from "@/lib/progress/countable";
+import { redis } from "@/lib/redis";
 import {
   collectionCode,
   isReprint,
@@ -19,6 +20,12 @@ import {
   stripVariantSuffix,
 } from "@/lib/reprint";
 import { parseObjektSearchShortcuts } from "@/lib/trade/trade-search-shortcuts";
+
+// external-list.server opens a Redis connection, which would keep the test
+// process running for ever where Redis is up, as it is in CI.
+after(() => {
+  redis.disconnect();
+});
 
 // Every spelling Cosmo might plausibly use; none had been seen when written.
 const SPELLINGS = [
