@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import {
-  cardKeysAnswering,
-  indexOwned,
-  matchTranscript,
-  objektKey,
-} from "@/lib/discord/match";
+import { indexOwned, matchTranscript, objektKey } from "@/lib/discord/match";
 import { extractPricing } from "@/lib/discord/price";
 import { extractRemarks } from "@/lib/discord/remarks";
+import type { TranscriptMessage } from "@/lib/discord/transcript";
 import { getCollectionEdition } from "@/lib/edition";
 import { normalizeExternalListItem } from "@/lib/external-list.server";
 import { getOnOffline } from "@/lib/filter-utils";
@@ -165,8 +161,9 @@ describe("matching", () => {
   const key = (line: string) =>
     objektKey(parsePastedTrade(`HAVE\n${line}`).haves[0]);
 
-  it("never matches a reprint to the original", () => {
-    assert.notEqual(key("SeoYeon A101RS"), key("SeoYeon A101"));
+  it("matches a reprint to the original, so neither hides a trade", () => {
+    assert.equal(key("SeoYeon A101RS"), key("SeoYeon A101"));
+    assert.notEqual(key("SeoYeon A101RS"), key("SeoYeon A102RS"));
     assert.equal(key("SeoYeon A101 (RS)"), key("SeoYeon A101RS"));
     assert.equal(
       key("SeoYeon A101RS"),
@@ -178,31 +175,31 @@ describe("matching", () => {
     );
   });
 
-  it("lets a plain want take either, and an RS want only the reprint", () => {
-    const og = key("SeoYeon A101") as string;
+  it("reads a reprint's price and remarks", () => {
     const rs = key("SeoYeon A101RS") as string;
-    assert.deepEqual(cardKeysAnswering(og), [og, rs]);
-    assert.deepEqual(cardKeysAnswering(rs), [rs]);
-    const post = parsePastedTrade("HAVE\nSeoYeon A101RS");
-    const found = (want: string) =>
-      matchTranscript(
-        [post as unknown as Parameters<typeof matchTranscript>[0][number]],
-        indexOwned([]),
-        new Set(cardKeysAnswering(want)),
-      )[0].theyHaveYouWant.length;
-    assert.equal(found(og), 1);
-    assert.equal(found(rs), 1);
-  });
-
-  it("files prices and remarks under the reprint", () => {
-    const rs = key("SeoYeon A101RS") as string;
-    const og = key("SeoYeon A101") as string;
     const pricing = extractPricing("SeoYeon A101 RS $5", ["SeoYeon"]);
     assert.equal(pricing.byKey[rs]?.[0].amount, 5);
-    assert.equal(pricing.byKey[og], undefined);
     const remarks = extractRemarks("SeoYeon A101 (RS) unscanned", ["SeoYeon"]);
     assert.deepEqual(remarks.get(rs), ["unscanned"]);
-    assert.equal(remarks.has(og), false);
+  });
+
+  it("finds a post however it marks its reprints", () => {
+    const owned = indexOwned([
+      { member: "SeoYeon", season: "Atom01", collectionNo: "104Z" },
+    ]);
+    for (const body of [
+      "have RS\nseoyeon a116\nwant RS\nseoyeon a101 102 103 104",
+      "have\nseoyeon a116rs\nwant\nseoyeon a101rs 104rs",
+      "have\nseoyeon a116\nwant\nseoyeon a101 104",
+    ]) {
+      const message = parsePastedTrade(body) as unknown as TranscriptMessage;
+      const [match] = matchTranscript(
+        [message],
+        owned,
+        new Set([key("SeoYeon A116") as string]),
+      );
+      assert.equal(match.isMutual, true, body);
+    }
   });
 
   it("imports reprints from other sites' lists", () => {

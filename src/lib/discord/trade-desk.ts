@@ -2,6 +2,7 @@ import { objektKey } from "@/lib/discord/match";
 import type { MessageTime, TranscriptMessage } from "@/lib/discord/transcript";
 import { formatSeasonNumberLabel, formatShortLabel } from "@/lib/objekt-label";
 import type { ParsedItem } from "@/lib/paste-parser";
+import { slotNumber } from "@/lib/reprint";
 
 export type DeskMode = "wtt" | "wtb" | "wts";
 
@@ -205,7 +206,11 @@ export function collectDeskCards(
     for (const [key, item] of post[side]) {
       const existing = cards.get(key);
       if (existing) existing.posts.push(post);
-      else cards.set(key, { key, item, posts: [post] });
+      else {
+        // One card stands for the original and its reprint, so it says neither.
+        const collectionNo = slotNumber(item.collectionNo);
+        cards.set(key, { key, item: { ...item, collectionNo }, posts: [post] });
+      }
     }
   }
   return cards;

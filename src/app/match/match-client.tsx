@@ -41,7 +41,6 @@ import {
   type OwnedEntry,
 } from "@/lib/cosmo-inventory";
 import {
-  cardKeysAnswering,
   indexOwned,
   matchTranscript,
   objektKey,
@@ -1405,10 +1404,6 @@ export function MatchClient() {
     setGet(
       new Set([
         ...savedWants.keys(),
-        // A want for "A101" takes a reprint too, where someone has one.
-        ...[...savedWants.keys()]
-          .flatMap(cardKeysAnswering)
-          .filter((key) => allTheirItems.has(key)),
         ...savedPicks.filter((key) => allTheirItems.has(key)),
       ]),
     );
@@ -1513,10 +1508,7 @@ export function MatchClient() {
     get,
     onOpen: setOpenPost,
     images,
-    wanted: new Set([
-      ...[...savedWants.keys()].flatMap(cardKeysAnswering),
-      ...savedPicks,
-    ]),
+    wanted: new Set([...savedWants.keys(), ...savedPicks]),
     onCheck: checkInventory,
     verified,
     onMarkSeen: markSeen,

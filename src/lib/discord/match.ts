@@ -1,6 +1,6 @@
 import type { TranscriptMessage } from "@/lib/discord/transcript";
 import { type ParsedItem, parsePastedTrade } from "@/lib/paste-parser";
-import { stripVariantSuffix } from "@/lib/season-prefix";
+import { slotNumber } from "@/lib/reprint";
 
 /**
  * Cross-references pasted Discord trade lists against the viewer's own on-chain
@@ -24,22 +24,22 @@ export type ObjektKeyParts = {
   collectionNo?: string | null;
 };
 
-/** Normalised identity for an objekt collection. A/Z twins collapse together. */
+/**
+ * Normalised identity for an objekt collection. A/Z twins collapse together.
+ *
+ * So do an original and its reprint, for now: traders mark reprints in ways the
+ * parser can't always read ("want RS" as a heading) and the indexer can't yet
+ * tell them apart, so keeping them separate hid trades. Showing both and letting
+ * the traders sort out which is meant loses none. To split them again, use
+ * `stripVariantSuffix` here and in `matchesDeskQuery`.
+ */
 export function objektKey(item: ObjektKeyParts): string | null {
   if (!item.member || !item.season || !item.collectionNo) return null;
   return [
     item.member.toLowerCase(),
     item.season.toLowerCase(),
-    stripVariantSuffix(item.collectionNo).toLowerCase(),
+    slotNumber(item.collectionNo).toLowerCase(),
   ].join("|");
-}
-
-/**
- * The cards that answer a want, by key. A plain "A101" takes the original or
- * its reprint, while "A101RS" asks for the reprint alone.
- */
-export function cardKeysAnswering(wantKey: string): string[] {
-  return wantKey.endsWith("rs") ? [wantKey] : [wantKey, `${wantKey}rs`];
 }
 
 export interface OwnedIndex {
