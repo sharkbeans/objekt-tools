@@ -24,6 +24,7 @@ import type {
   ValuedCollection,
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
+import { isReprint } from "@/lib/reprint";
 import { cn } from "@/lib/utils";
 import { useMoney } from "./currency";
 import { DOWN, hasAsk, OTHER, SLOT, UP } from "./derive";
@@ -172,15 +173,19 @@ export function Thumb({
     // biome-ignore lint/performance/noImgElement: dev-only, remote Cosmo images
     <img
       src={c.thumbnailImage}
-      alt={`${c.member} ${c.season} ${c.collectionNo}`}
+      alt={shortName(c)}
       loading="lazy"
       className={cn("aspect-[5.5/8.5] rounded-[3px] object-cover", className)}
     />
   );
 }
 
+/**
+ * "SeoYeon A1 101Z", or "SeoYeon A1 101Z RS" for a reprint whose number
+ * doesn't say so itself.
+ */
 export const shortName = (c: ValuedCollection) =>
-  `${c.member} ${c.season.replace(/^([A-Za-z]+)0?(\d+)$/, (_, s, n) => `${s[0]}${n}`)} ${c.collectionNo}`;
+  `${c.member} ${c.season.replace(/^([A-Za-z]+)0?(\d+)$/, (_, s, n) => `${s[0]}${n}`)} ${c.collectionNo}${isReprint(c) && !/RS/i.test(c.collectionNo) ? " RS" : ""}`;
 
 export function RangeTabs({
   value,

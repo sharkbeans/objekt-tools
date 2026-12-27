@@ -9,6 +9,8 @@
 //
 // The study behind the numbers here is in docs/inventory-value.md.
 
+import { isReprint } from "@/lib/reprint";
+
 /** Sellers naming a price at which the lowest ask is trusted outright. */
 export const FULL_TRUST_SELLERS = 5;
 /** Below this many sellers, an ask is clipped to CLIP × the expected price. */
@@ -23,6 +25,8 @@ export const COMMON_COPIES = 1000;
 
 export type PricingCollection = {
   slug: string;
+  /** Tells a reprint whose number looks like the original's. */
+  collectionId?: string;
   artist: string;
   season: string;
   class: string;
@@ -295,8 +299,8 @@ export function followMembers(
   floors: ReadonlyMap<string, number>,
   copies: ReadonlyMap<string, number>,
   expected: ReadonlyMap<string, number>,
+  order: ReadonlyMap<string, number> = seasonOrder(collections),
 ): Map<string, number> {
-  const order = seasonOrder(collections);
   const key = (c: PricingCollection, season: number) =>
     `${c.artist}|${c.member}|${c.class}|${season}`;
   const place = (c: PricingCollection) => order.get(`${c.artist}|${c.season}`);
@@ -389,6 +393,44 @@ export function flatPrices(
     for (const slug of slugs) flat.set(slug, price);
   }
   return flat;
+}
+
+/**
+ * The three prices above for a whole market, with originals and reprints (RS)
+ * worked out apart. They share a season, class, member and number but not a
+ * price, so neither may be judged by what the other asks. Until enough
+ * reprints are priced, a reprint has no expected price at all, rather than
+ * the original's.
+ */
+export function marketPrices(
+  collections: readonly PricingCollection[],
+  floors: ReadonlyMap<string, number>,
+  copies: ReadonlyMap<string, number>,
+  by?: Parameters<typeof fitExpectedPrices>[3],
+): {
+  /** From fitExpectedPrices alone. */
+  similar: Map<string, number>;
+  /** The expected price: `similar`, after followMembers. */
+  expected: Map<string, number>;
+  flat: Map<string, number>;
+} {
+  const originals = collections.filter((c) => !isReprint(c));
+  const reprints = collections.filter(isReprint);
+  // Reprints came out long after their season, so they don't say when it was.
+  const order = seasonOrder(originals);
+  const [og, rs] = [originals, reprints].map((list) => {
+    const similar = fitExpectedPrices(list, floors, copies, by);
+    return {
+      similar,
+      expected: followMembers(list, floors, copies, similar, order),
+      flat: flatPrices(list, floors, copies),
+    };
+  });
+  return {
+    similar: new Map([...og.similar, ...rs.similar]),
+    expected: new Map([...og.expected, ...rs.expected]),
+    flat: new Map([...og.flat, ...rs.flat]),
+  };
 }
 
 /**

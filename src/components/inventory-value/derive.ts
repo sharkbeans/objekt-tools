@@ -11,6 +11,7 @@ import type {
   WalletHistoryResponse,
 } from "@/lib/inventory-value";
 import { objektMatchesSearch } from "@/lib/objekt-search";
+import { isReprint } from "@/lib/reprint";
 
 // Dark steps of the reference palette: categorical slots in fixed order,
 // status colors kept apart for up/down.
@@ -176,6 +177,17 @@ export function filterCollections(
   }
   return out;
 }
+
+/** Originals and reprints (RS) of a season share its name, not their prices. */
+export type Edition = "all" | "originals" | "reprints";
+
+export const ofEdition = (
+  rows: ValuedCollection[],
+  edition: Edition,
+): ValuedCollection[] =>
+  edition === "all"
+    ? rows
+    : rows.filter((c) => isReprint(c) === (edition === "reprints"));
 
 export type Mover = {
   collection: ValuedCollection;
